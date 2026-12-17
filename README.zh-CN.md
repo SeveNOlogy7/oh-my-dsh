@@ -34,7 +34,7 @@ dsh plugin --profile <profile> add @jhcai11/oh-my-dsh
 
 ## 安装
 
-本 bundle 声明 `engines.dsh: "^0.2.1-rc.5"`，因此 DSH 会拒绝在此范围之外的构建上安装或激活它。下界是完成启动验证的版本；正在运行的 `0.2.2-rc.1` 是委派角色通道完成端到端验证的版本。两个边界的依据见
+本 bundle 声明 `engines.dsh: ">=0.2.1-rc.5 <0.5.0-0"`，因此 DSH 会拒绝在此范围之外的构建上安装或激活它：0.2、0.3、0.4 的全部发行版（含预发行版）都被接受。下界是完成启动验证的版本；委派角色通道在 `0.2.2-rc.1` 上完成端到端验证，0.3 线在 `0.3.0-rc.3` 上完成验证。各边界的依据见
 [Declared DSH compatibility](docs/verification.md#declared-dsh-compatibility-2026-11-10)。
 
 在当前 DSH profile 中安装：

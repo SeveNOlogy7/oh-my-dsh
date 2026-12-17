@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0 — 2026-12-18
+
+### Changed
+
+- **The declared DSH range now spans 0.2 through 0.4.** `engines.dsh` moved from
+  `^0.2.1-rc.5` (the whole 0.2 minor only) to `>=0.2.1-rc.5 <0.5.0-0`, so a DSH
+  in the 0.3 or 0.4 line no longer refuses to install or activate the bundle.
+  The floor is unchanged: `0.2.1-rc.5` is the build the bundle was boot-verified
+  on. The `-0` prerelease bound is deliberate: DSH evaluates the range with
+  `includePrerelease` (`dsh-app-boot` calls
+  `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`), so a
+  plain `<0.5.0` would still admit `0.5.0-alpha.1`; `<0.5.0-0` excludes the whole
+  0.5 minor while keeping every prerelease below it.
+- **Verified on `0.3.0-rc.3`**, the running Desktop installation of this
+  release: with the widened range the bundle composes, its rows mount, and its
+  skills register, where `^0.2.1-rc.5` had it refused. The upgrade guide index
+  from the 0.2 floor through 0.3.0-rc.3 was reviewed for the surfaces OMD uses
+  (`ctx.get` services, agent and session events, `ctx.tools`, `ctx.commands`,
+  client slots) and nothing OMD calls was renamed or removed; the empirical
+  load is the deciding evidence, recorded in `docs/verification.md`.
+- The 0.4 line is admitted because the range is the forward-compatibility
+  claim; 0.4.0 was not released when this version was cut, so nothing here was
+  verified against it.
+
 ## 0.1.9 — 2026-11-28
 
 ### Added

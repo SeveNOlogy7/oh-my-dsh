@@ -339,15 +339,18 @@ test('the role table keeps the four primaries distinct from the seven delegation
   }
 })
 
-test('the declared DSH range names the builds the role channel was verified on', () => {
+test('the declared DSH range names the builds the bundle was verified on', () => {
   // DSH reads `engines.dsh` alone (falling back to @deepseek-ai/dsh peers) and
-  // evaluates it with `includePrerelease`, so a plain `<0.3.0` upper bound would
-  // still admit `0.3.0-alpha.1`. The caret form expands to `<0.3.0-0`, which
-  // excludes the whole next minor while keeping the prereleases in this one.
+  // evaluates it with `includePrerelease` (`dsh-app-boot`), so a plain `<0.5.0`
+  // upper bound would still admit `0.5.0-alpha.1`. The `-0` suffix excludes the
+  // whole next minor while keeping every prerelease inside the admitted ones.
   //
   // This range IS the compatibility claim, so it is pinned rather than derived:
   // widening it is a deliberate act that requires re-running the verification
   // recorded in docs/verification.md, not a side effect of a version bump.
-  assert.equal(pkg.engines?.dsh, '^0.2.1-rc.5')
+  //
+  // 0.2.0: the floor stays at the boot-verified `0.2.1-rc.5`; the ceiling moves
+  // from the 0.2 line to the 0.4 line so 0.3.0-rc.x installs load the bundle.
+  assert.equal(pkg.engines?.dsh, '>=0.2.1-rc.5 <0.5.0-0')
   assert.equal(pkg.engines?.node, '>=22.13.0')
 })

@@ -36,10 +36,11 @@ with provenance, and the market submission.
 
 ## Install
 
-The bundle declares `engines.dsh: "^0.2.1-rc.5"`, so DSH refuses to install or
-activate it on a build outside that range. The floor is the version the bundle
-was boot-verified on; the running `0.2.2-rc.1` is the version the delegation
-role channel was verified end-to-end on. See
+The bundle declares `engines.dsh: ">=0.2.1-rc.5 <0.5.0-0"`, so DSH refuses to
+install or activate it on a build outside that range: every 0.2, 0.3 and 0.4
+release, prereleases included. The floor is the version the bundle was
+boot-verified on; the delegation role channel was verified end-to-end on
+`0.2.2-rc.1`, and the 0.3 line was verified on `0.3.0-rc.3`. See
 [Declared DSH compatibility](docs/verification.md#declared-dsh-compatibility-2026-11-10)
 for the evidence behind each bound.
 

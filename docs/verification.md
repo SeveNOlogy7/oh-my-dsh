@@ -663,23 +663,49 @@ npm test
 
 ## Declared DSH compatibility (2026-11-10)
 
-`package.json` declares `engines.dsh: "^0.2.1-rc.5"`. DSH reads `engines.dsh`
-alone — it decides the whole requirement and the `@deepseek-ai/dsh*` peer ranges
-are then ignored — and evaluates it with `semver.satisfies(..., { includePrerelease: true })`.
-Unmet requirements block both installation and activation.
+`package.json` declares `engines.dsh: ">=0.2.1-rc.5 <0.5.0-0"` since 0.2.0; 0.1.4
+through 0.1.9 declared `^0.2.1-rc.5`, which admitted the 0.2 minor only. DSH reads
+`engines.dsh` alone — it decides the whole requirement and the
+`@deepseek-ai/dsh*` peer ranges are then ignored — and evaluates it with
+`semver.satisfies(runtimeVersion, range, { includePrerelease: true })`
+(`@deepseek-ai/dsh-app-boot`). Unmet requirements block both installation and
+activation.
 
-**Why the caret form and not `<0.3.0`.** With `includePrerelease` a plain
-`<0.3.0` upper bound still admits `0.3.0-alpha.1`. The caret form expands to
-`<0.3.0-0`, which excludes the entire next minor while keeping the prereleases
-inside this one. Verified range-by-range against the same semver DSH uses:
+**Why the `-0` upper bound and not `<0.5.0`.** With `includePrerelease` a plain
+`<0.5.0` upper bound still admits `0.5.0-alpha.1`. `<0.5.0-0` excludes the entire
+next minor while keeping every prerelease inside the admitted ones. Checked
+range-by-range with the `semver` bundled in the running installation:
 
-| Runtime | `^0.2.1-rc.5` |
+| Runtime | `>=0.2.1-rc.5 <0.5.0-0` |
 | --- | --- |
-| `0.2.1-rc.2` | excluded (untested) |
+| `0.2.1-rc.2` | excluded (untested, below the floor) |
 | `0.2.1-rc.5` | included — **boot-verified, see below** |
 | `0.2.2-alpha.3` | included |
 | `0.2.2-rc.1` | included — **end-to-end verified, see below** |
-| `0.3.0-alpha.1` | excluded (unverified minor) |
+| `0.3.0-alpha.1` | included |
+| `0.3.0-rc.3` | included — **loaded and exercised, see below** |
+| `0.4.0` | included (nothing verified: 0.4.0 was not released when the range was widened) |
+| `0.5.0-alpha.1` | excluded |
+
+### 0.2.0: widened to the 0.4 line (2026-12-18)
+
+MEASURED on the running Desktop installation, DSH `0.3.0-rc.3`
+(`DSH_PROFILE=desktop`). Under `^0.2.1-rc.5` the bundle was refused for this
+runtime and no OMD row composed. With `>=0.2.1-rc.5 <0.5.0-0` the profile's OMD
+bundle row was toggled off and on again through `plugin_manager set_bundle`, and
+both changes applied (`application: "applied"`); the session skill catalog then
+lists OMD's own skills, so its rows mounted and registered their contributions.
+
+The upgrade guide index shipped with `0.3.0-rc.3` was reviewed across every
+release from the 0.2 floor to `0.3.0-rc.3` for the surfaces OMD uses (`ctx.get`
+services, `agent/*` and `session/*` events, `ctx.tools`, `ctx.commands`, client
+slots). Nothing OMD calls was renamed or removed by those guides; the empirical
+load above is the deciding evidence, since the guides describe intent and the
+load observes the result.
+
+Not measured: the 0.4 line. It is admitted by the range as a forward claim, not
+by evidence, and a 0.4 release that breaks a surface OMD uses would be found
+only when it runs.
 
 ### Evidence for the two builds
 
