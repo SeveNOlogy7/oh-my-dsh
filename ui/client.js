@@ -1664,6 +1664,57 @@ window.__ModuleLoader__.load({
       return document.models.catalog
     }
 
+    /**
+     * The providers and models this configuration actually names, so an editor
+     * can offer them as dropdown suggestions while the input stays free text.
+     *
+     * Sources: the resolved catalog (inherited entries plus this file's edits),
+     * every agents/categories entry of the document and the effective config
+     * (chains and legacy single routes), and the model presets' own documents.
+     */
+    function knownRoutesOf(document, config) {
+      const providers = new Set()
+      const models = new Set()
+      const addRoute = (provider, model) => {
+        const providerText = textOf(provider)
+        if (providerText !== '') providers.add(providerText)
+        const modelText = textOf(model)
+        if (modelText !== '') {
+          models.add(modelText)
+          const slash = modelText.indexOf('/')
+          if (slash > 0 && slash < modelText.length - 1) providers.add(modelText.slice(0, slash))
+        }
+      }
+      const addEntityTable = (source) => {
+        if (!isPlainObject(source)) return
+        for (const section of ['agents', 'categories']) {
+          const table = isPlainObject(source[section]) ? source[section] : {}
+          for (const entry of Object.values(table)) {
+            if (!isPlainObject(entry)) continue
+            for (const step of stepsOf(entry)) addRoute(step.provider, step.model)
+          }
+        }
+      }
+      for (const entry of Object.values(catalogOf(document, config))) {
+        if (!isPlainObject(entry)) continue
+        addRoute(entry.provider, entry.model)
+      }
+      addEntityTable(document)
+      addEntityTable(config)
+      const presets = isPlainObject(config) && isPlainObject(config.modelPresets) ? config.modelPresets : {}
+      for (const preset of Object.values(presets)) {
+        if (!isPlainObject(preset)) continue
+        addEntityTable(preset)
+        if (isPlainObject(preset.models) && isPlainObject(preset.models.catalog)) {
+          for (const entry of Object.values(preset.models.catalog)) {
+            if (!isPlainObject(entry)) continue
+            addRoute(entry.provider, entry.model)
+          }
+        }
+      }
+      return { providers: Array.from(providers).sort(), models: Array.from(models).sort() }
+    }
+
     /** The agents or categories table of one config/document object. */
     function entityTable(source, kind) {
       if (!isPlainObject(source)) return null
@@ -2165,6 +2216,8 @@ window.__ModuleLoader__.load({
       const hintId = options.hint ? `${options.id}-hint` : null
       const errorId = options.error ? 'omd-chain-editor-error' : null
       const describedBy = [hintId, errorId].filter((part) => part !== null).join(' ') || undefined
+      const suggestions = Array.isArray(options.suggestions) ? options.suggestions.filter((value) => typeof value === 'string' && value !== '') : []
+      const listId = suggestions.length > 0 ? `${options.id}-datalist` : null
       return h(
         'div',
         { key: options.id, className: 'omd-cfg-field omd-chain-editor-field' },
@@ -2177,10 +2230,18 @@ window.__ModuleLoader__.load({
           placeholder: options.placeholder,
           inputMode: options.inputMode,
           disabled: Boolean(options.disabled),
+          list: listId === null ? undefined : listId,
           onChange: (event) => options.onChange(event.target.value),
           'aria-invalid': options.error ? 'true' : undefined,
           'aria-describedby': describedBy,
         }),
+        listId === null
+          ? null
+          : h(
+              'datalist',
+              { key: 'datalist', id: listId },
+              suggestions.map((value) => h('option', { key: value, value }, value)),
+            ),
         options.hint ? h('div', { id: hintId, className: 'omd-cfg-hint' }, options.hint) : null,
       )
     }
@@ -2244,11 +2305,13 @@ window.__ModuleLoader__.load({
         ),
       ]
       if (editor.mode === 'route') {
+        const known = isPlainObject(handlers.known) ? handlers.known : {}
         fields.push(
           chainEditorField(t, {
             id: 'omd-chain-editor-provider',
             label: t('editorProvider'),
             value: editor.provider,
+            suggestions: known.providers,
             disabled: handlers.busy,
             error: Boolean(errorText),
             onChange: (value) => handlers.onField('provider', value),
@@ -2258,6 +2321,7 @@ window.__ModuleLoader__.load({
             label: t('editorModel'),
             value: editor.model,
             placeholder: t('editorModelPlaceholder'),
+            suggestions: known.models,
             disabled: handlers.busy,
             error: Boolean(errorText),
             onChange: (value) => handlers.onField('model', value),
@@ -2340,6 +2404,7 @@ window.__ModuleLoader__.load({
     function chainModelEditor(t, editor, handlers) {
       const errorText = editor.error ? t(editor.error.key, editor.error.vars) : null
       const title = editor.original === null ? t('modelNewTitle') : t('modelEditTitle', { alias: editor.original })
+      const known = isPlainObject(handlers.known) ? handlers.known : {}
       const fields = [
         chainEditorField(t, {
           id: 'omd-chain-editor-name',
@@ -2354,6 +2419,7 @@ window.__ModuleLoader__.load({
           id: 'omd-chain-editor-provider',
           label: t('editorProvider'),
           value: editor.provider,
+          suggestions: known.providers,
           disabled: handlers.busy,
           error: Boolean(errorText),
           onChange: (value) => handlers.onField('provider', value),
@@ -2363,6 +2429,7 @@ window.__ModuleLoader__.load({
           label: t('editorModel'),
           value: editor.model,
           placeholder: t('editorModelPlaceholder'),
+          suggestions: known.models,
           disabled: handlers.busy,
           error: Boolean(errorText),
           onChange: (value) => handlers.onField('model', value),
@@ -3357,6 +3424,7 @@ window.__ModuleLoader__.load({
         const boardHandlers = {
           busy: boardBusy,
           catalog: boardDocument === null ? {} : catalogOf(boardDocument, boardConfigValue),
+          known: knownRoutesOf(boardDocument, boardConfigValue),
           onField: (field, value) => updateEditor({ [field]: value, error: null }),
           onSave: dispatchEditorSave,
           onCancel: closeEditor,

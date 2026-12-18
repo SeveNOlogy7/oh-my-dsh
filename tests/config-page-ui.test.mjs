@@ -679,6 +679,80 @@ test('steps can be reordered and removed inside the JSON document', async () => 
   assert.equal(documentOf(tree).categories.deep.chain, undefined, 'an emptied chain leaves neither a chain nor an empty array')
 })
 
+test('the route step editor offers locally-known providers and models as suggestions, free text stays possible', async () => {
+  const preset = { agents: { momus: { chain: [{ provider: 'preset-provider', model: 'preset-model' }] } } }
+  const harness = createHarness({
+    responses: [
+      {
+        envelope: envelope({
+          fileConfig: {
+            agents: { oracle: { chain: ['strong'] }, metis: { provider: 'legacy-provider', model: 'legacy-model' } },
+            categories: { deep: { chain: ['strong', 'backup'] } },
+            models: { catalog: CHAIN_CATALOG },
+          },
+          config: {
+            agents: { oracle: { chain: ['strong'] }, metis: { provider: 'legacy-provider', model: 'legacy-model' } },
+            categories: { deep: { chain: ['strong', 'backup'] } },
+            models: { catalog: CHAIN_CATALOG },
+            modelPresets: { fast: preset },
+          },
+        }),
+      },
+    ],
+  })
+  let tree = await harness.mount()
+
+  buttonIn(cardOf(tree, 'agent:hephaestus'), 'Add chain').props.onClick()
+  tree = harness.render()
+  byId(tree, 'omd-chain-editor-mode').props.onChange({ target: { value: 'route' } })
+  tree = harness.render()
+
+  const providerInput = byId(tree, 'omd-chain-editor-provider')
+  const modelInput = byId(tree, 'omd-chain-editor-model')
+  assert.equal(providerInput.props.list, 'omd-chain-editor-provider-datalist')
+  assert.equal(modelInput.props.list, 'omd-chain-editor-model-datalist')
+  const datalistOf = (tree, id) => find(tree, (node) => node.type === 'datalist' && node.props.id === id)
+  const datalistOptions = (node) => findAll(node, (child) => child.type === 'option').map((option) => option.props.value)
+  // Catalog entries, legacy routes, and preset routes all feed the suggestions.
+  assert.deepEqual(datalistOptions(datalistOf(tree, 'omd-chain-editor-provider-datalist')), [
+    'deepseek-account',
+    'legacy-provider',
+    'preset-provider',
+  ])
+  assert.deepEqual(datalistOptions(datalistOf(tree, 'omd-chain-editor-model-datalist')), [
+    'deepseek-flash',
+    'deepseek-v4',
+    'legacy-model',
+    'preset-model',
+  ])
+  // Free text is still accepted: type an unknown provider and it is kept.
+  byId(tree, 'omd-chain-editor-provider').props.onChange({ target: { value: 'brand-new-provider' } })
+  tree = harness.render()
+  assert.equal(byId(tree, 'omd-chain-editor-provider').props.value, 'brand-new-provider')
+})
+
+test('the model alias editor offers the same locally-known suggestions', async () => {
+  const harness = createHarness({ responses: [{ envelope: chainEnvelope() }] })
+  let tree = await harness.mount()
+
+  buttonIn(modelCardOf(tree, 'strong'), 'Edit').props.onClick()
+  tree = harness.render()
+
+  const datalistOf = (tree, id) => find(tree, (node) => node.type === 'datalist' && node.props.id === id)
+  const datalistOptions = (node) => findAll(node, (child) => child.type === 'option').map((option) => option.props.value)
+  assert.equal(byId(tree, 'omd-chain-editor-provider').props.list, 'omd-chain-editor-provider-datalist')
+  assert.equal(byId(tree, 'omd-chain-editor-model').props.list, 'omd-chain-editor-model-datalist')
+  assert.deepEqual(datalistOptions(datalistOf(tree, 'omd-chain-editor-provider-datalist')), [
+    'deepseek-account',
+    'legacy-provider',
+  ])
+  assert.deepEqual(datalistOptions(datalistOf(tree, 'omd-chain-editor-model-datalist')), [
+    'deepseek-flash',
+    'deepseek-v4',
+    'legacy-model',
+  ])
+})
+
 test('editing a catalog alias updates models.catalog, and only models is saved', async () => {
   const harness = createHarness({ responses: [{ envelope: editableChainEnvelope() }, { envelope: editableChainEnvelope() }] })
   let tree = await harness.mount()

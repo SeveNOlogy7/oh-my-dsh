@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.2 — 2026-12-18
+
+### Added
+
+- **Provider and model inputs in the chain editors now offer locally-known
+  suggestions.** The Provider and Model fields of the exact-route step editor
+  and the catalog alias editor are comboboxes: typing stays free text, and a
+  dropdown offers every provider/model the local configuration actually names —
+  catalog aliases (inherited and this file's), every agents/categories chain
+  and legacy single route of the document and the effective config, and every
+  model preset's own routes — deduplicated and sorted. A model written as
+  `provider/model` also feeds the provider list.
+
 ## 0.2.1 — 2026-12-18
 
 ### Added
