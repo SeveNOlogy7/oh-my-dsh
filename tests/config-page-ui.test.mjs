@@ -896,6 +896,171 @@ test('the chain board edits work against an older Host without defaults or layer
 
 // Source shape
 
+// Model presets
+
+/** One preset card, by its `data-omd-preset` value. */
+function presetCardOf(tree, name) {
+  return findAll(tree, (node) => node.props && node.props['data-omd-preset'] === name)[0]
+}
+
+/** The default-configuration card of the preset block. */
+function presetDefaultCard(tree) {
+  return findAll(tree, (node) => node.props && node.props['data-omd-preset-default'] === 'true')[0]
+}
+
+/** A full envelope with two presets and the pointer on `fast`. */
+function presetEnvelope() {
+  const presets = {
+    fast: { description: 'Fast routes', models: { catalog: CHAIN_CATALOG } },
+    deep: { agents: { oracle: { chain: ['strong'] } } },
+  }
+  return envelope({
+    fileConfig: {
+      activeModelPreset: 'fast',
+      modelPresets: presets,
+      categories: { deep: { chain: ['strong'] } },
+      models: { catalog: CHAIN_CATALOG },
+    },
+    config: Object.assign({}, envelope().config, {
+      activeModelPreset: 'fast',
+      modelPresets: presets,
+      // `agents` comes only from a lower layer, so a snapshot must fill it in.
+      agents: { sisyphus: { modelRef: 'strong' } },
+      categories: { deep: { chain: ['strong'] } },
+      models: { catalog: CHAIN_CATALOG },
+    }),
+  })
+}
+
+test('the preset block lists presets, marks the active one, and offers the four actions', async () => {
+  const harness = createHarness({ responses: [{ envelope: presetEnvelope() }] })
+  const tree = await harness.mount()
+  const text = flatten(tree).join('\n')
+
+  assert.ok(text.includes('Model presets'), 'the block heading is rendered')
+  assert.ok(text.includes('Default configuration'), 'the default entry is rendered')
+
+  const fast = presetCardOf(tree, 'fast')
+  assert.ok(fast, 'the active preset gets a card')
+  assert.ok(flatten(fast).includes('Fast routes'), 'the description is shown')
+  assert.ok(flatten(fast).join(' ').includes('active'), 'the active preset is marked')
+  assert.ok(presetCardOf(tree, 'deep'), 'the second preset gets a card')
+
+  for (const label of ['Switch', 'Copy', 'Delete']) {
+    assert.ok(buttonIn(fast, label), `preset action ${label} exists`)
+  }
+  assert.equal(buttonIn(fast, 'Switch').props.disabled, true, 'switching to the already active preset is a no-op')
+  assert.equal(buttonIn(presetCardOf(tree, 'deep'), 'Switch').props.disabled, false)
+  assert.ok(buttonByText(tree, 'Save as preset'), 'the save-as-preset action exists')
+  assert.equal(buttonIn(presetDefaultCard(tree), 'Switch').props.disabled, false, 'the default entry can be re-selected')
+})
+
+test('switching a preset writes only the pointer; switching to the default unsets it', async () => {
+  const harness = createHarness({
+    responses: [{ envelope: presetEnvelope() }, { envelope: presetEnvelope() }, { envelope: presetEnvelope() }],
+  })
+  let tree = await harness.mount()
+
+  buttonIn(presetCardOf(tree, 'deep'), 'Switch').props.onClick()
+  await harness.settle()
+  assert.equal(harness.calls[1], '/omd-config set {"patch":{"activeModelPreset":"deep"}}')
+
+  tree = harness.render()
+  buttonIn(presetDefaultCard(tree), 'Switch').props.onClick()
+  await harness.settle()
+  assert.equal(harness.calls[2], '/omd-config set {"patch":{},"unset":[["activeModelPreset"]]}')
+})
+
+test('saving the current configuration as a preset snapshots the three sections', async () => {
+  const harness = createHarness({ responses: [{ envelope: presetEnvelope() }, { envelope: presetEnvelope() }] })
+  let tree = await harness.mount()
+
+  buttonByText(tree, 'Save as preset').props.onClick()
+  tree = harness.render()
+  byId(tree, 'omd-cfg-preset-name').props.onChange({ target: { value: 'mine' } })
+  tree = harness.render()
+  buttonByText(tree, 'Save preset').props.onClick()
+  await harness.settle()
+
+  const payload = payloadOf(harness.calls[1])
+  assert.deepEqual(Object.keys(payload), ['patch'])
+  assert.deepEqual(Object.keys(payload.patch), ['modelPresets'])
+  assert.deepEqual(Object.keys(payload.patch.modelPresets), ['mine'])
+  const snapshot = payload.patch.modelPresets.mine
+  assert.deepEqual(Object.keys(snapshot).sort(), ['agents', 'categories', 'models'], 'the snapshot carries all three sections')
+  assert.deepEqual(snapshot.categories, { deep: { chain: ['strong'] } }, 'the file layer section is kept as edited')
+  assert.deepEqual(snapshot.models, { catalog: CHAIN_CATALOG })
+  assert.deepEqual(snapshot.agents, { sisyphus: { modelRef: 'strong' } }, 'a section the file does not set is filled with the effective value')
+})
+
+test('copying a preset writes the source document under the new name', async () => {
+  const harness = createHarness({ responses: [{ envelope: presetEnvelope() }, { envelope: presetEnvelope() }] })
+  let tree = await harness.mount()
+
+  buttonIn(presetCardOf(tree, 'deep'), 'Copy').props.onClick()
+  tree = harness.render()
+  byId(tree, 'omd-cfg-preset-name').props.onChange({ target: { value: 'deep-copy' } })
+  tree = harness.render()
+  buttonByText(tree, 'Save preset').props.onClick()
+  await harness.settle()
+
+  assert.deepEqual(payloadOf(harness.calls[1]).patch, {
+    modelPresets: { 'deep-copy': { agents: { oracle: { chain: ['strong'] } } } },
+  })
+})
+
+test('deleting a preset unsets it, and deleting the active one unsets the pointer too', async () => {
+  const plain = createHarness({ responses: [{ envelope: presetEnvelope() }, { envelope: presetEnvelope() }] })
+  const plainTree = await plain.mount()
+  buttonIn(presetCardOf(plainTree, 'deep'), 'Delete').props.onClick()
+  await plain.settle()
+  assert.equal(plain.calls[1], '/omd-config set {"patch":{},"unset":[["modelPresets","deep"]]}')
+
+  const active = createHarness({ responses: [{ envelope: presetEnvelope() }, { envelope: presetEnvelope() }] })
+  const activeTree = await active.mount()
+  buttonIn(presetCardOf(activeTree, 'fast'), 'Delete').props.onClick()
+  await active.settle()
+  assert.equal(
+    active.calls[1],
+    '/omd-config set {"patch":{},"unset":[["modelPresets","fast"],["activeModelPreset"]]}',
+    'deleting the active preset clears the pointer in the same request',
+  )
+})
+
+test('an empty preset name is rejected inline and never reaches the Host', async () => {
+  const harness = createHarness({ responses: [{ envelope: presetEnvelope() }] })
+  let tree = await harness.mount()
+
+  buttonByText(tree, 'Save as preset').props.onClick()
+  tree = harness.render()
+  buttonByText(tree, 'Save preset').props.onClick()
+  tree = harness.render()
+
+  assert.ok(flatten(tree).join('\n').includes('Preset name is required.'))
+  assert.equal(byId(tree, 'omd-cfg-preset-name').props['aria-invalid'], 'true')
+  assert.equal(harness.calls.length, 1, 'a rejected name never sends a request')
+})
+
+test('saving over an existing preset name asks for confirmation before overwriting', async () => {
+  const harness = createHarness({ responses: [{ envelope: presetEnvelope() }, { envelope: presetEnvelope() }] })
+  let tree = await harness.mount()
+
+  buttonByText(tree, 'Save as preset').props.onClick()
+  tree = harness.render()
+  byId(tree, 'omd-cfg-preset-name').props.onChange({ target: { value: 'fast' } })
+  tree = harness.render()
+  buttonByText(tree, 'Save preset').props.onClick()
+  tree = harness.render()
+
+  const text = flatten(tree).join('\n')
+  assert.ok(text.includes('Overwrite preset fast?'), 'the overwrite confirmation is shown')
+  assert.equal(harness.calls.length, 1, 'nothing is written before the confirmation')
+
+  buttonByText(tree, 'Overwrite and save').props.onClick()
+  await harness.settle()
+  assert.deepEqual(Object.keys(payloadOf(harness.calls[1]).patch.modelPresets), ['fast'], 'the confirmed save overwrites the preset')
+})
+
 test('client.js stays a plain classic script with no JSX or Harness imports', () => {
   const source = fs.readFileSync(`${root}/ui/client.js`, 'utf8')
   assert.equal((source.match(/window\.__ModuleLoader__\.load\(/g) ?? []).length, 1)

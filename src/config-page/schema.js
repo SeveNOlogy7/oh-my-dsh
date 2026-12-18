@@ -11,8 +11,9 @@
  *
  * Supported keywords: `type` (string or string array, `integer` included),
  * `properties`, `additionalProperties` (boolean or schema), `required`,
- * `items`, `enum`, `const`, `minimum`, `maximum`, `oneOf`, `default`, `title`,
- * `description`, `$schema`, `$id`. Every other keyword is ignored;
+ * `items`, `patternProperties`, `enum`, `const`, `minimum`, `maximum`, `oneOf`,
+ * `default`, `title`, `description`, `$schema`, `$id`, `$defs`, and local
+ * `$ref` pointers (`#/$defs/<name>`). Every other keyword is ignored;
  * `unsupportedKeywordsIn()` exists so a test fails loudly if the shipped schema
  * grows a keyword this validator would silently skip.
  *
@@ -40,6 +41,9 @@ const READ_KEYWORDS = new Set([
   'minimum',
   'maximum',
   'oneOf',
+  '$ref',
+  '$defs',
+  'patternProperties',
 ])
 
 export function isPlainObject(value) {
@@ -94,6 +98,35 @@ function rangeText(schema) {
   return text
 }
 
+/** Split a JSON Pointer like `#/$defs/name` into its decoded segments. */
+function pointerSegments(ref) {
+  return ref
+    .slice(1)
+    .split('/')
+    .filter((segment) => segment !== '')
+    .map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'))
+}
+
+/** Resolve a local `#/…` pointer against the document that carries it. */
+function resolveRef(root, ref) {
+  if (typeof ref !== 'string' || !ref.startsWith('#')) return null
+  let node = root
+  for (const segment of pointerSegments(ref)) {
+    if (!isPlainObject(node) || !Object.hasOwn(node, segment)) return null
+    node = node[segment]
+  }
+  return isPlainObject(node) ? node : null
+}
+
+/** True when an object key matches one `patternProperties` pattern. */
+function matchesPattern(pattern, key) {
+  try {
+    return new RegExp(pattern).test(key)
+  } catch {
+    return false
+  }
+}
+
 function sameJson(left, right) {
   if (left === right) return true
   if (typeof left !== typeof right) return false
@@ -114,13 +147,20 @@ function sameJson(left, right) {
  * @param path - field path used in messages.
  * @returns problems in document order; empty when the value is valid.
  */
-export function collectProblems(schema, value, path = []) {
+export function collectProblems(schema, value, path = [], document = null) {
   if (schema === true || schema === undefined || schema === null) return []
   if (schema === false) return [{ path: [...path], message: `${labelForPath(path)} is not allowed here` }]
   if (!isPlainObject(schema)) return []
+  const root = document ?? schema
+  if (typeof schema.$ref === 'string') {
+    const resolved = resolveRef(root, schema.$ref)
+    if (resolved) return collectProblems(resolved, value, path, root)
+    // An unresolvable pointer carries no keyword this validator reads, so the
+    // value passes rather than failing generically.
+  }
 
   if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
-    const branches = schema.oneOf.map((branch) => collectProblems(branch, value, path))
+    const branches = schema.oneOf.map((branch) => collectProblems(branch, value, path, root))
     if (branches.some((problems) => problems.length === 0)) return []
     // Report the branch that accepted the most of the value — fewest problems,
     // then the deepest failure — so the message is about the closest legal
@@ -153,7 +193,7 @@ export function collectProblems(schema, value, path = []) {
 
   if (Array.isArray(value) && schema.items !== undefined) {
     value.forEach((item, index) => {
-      problems.push(...collectProblems(schema.items, item, [...path, index]))
+      problems.push(...collectProblems(schema.items, item, [...path, index], root))
     })
   }
 
@@ -164,18 +204,27 @@ export function collectProblems(schema, value, path = []) {
       }
     }
     const properties = isPlainObject(schema.properties) ? schema.properties : {}
+    const patterns = isPlainObject(schema.patternProperties) ? schema.patternProperties : {}
     for (const [key, item] of Object.entries(value)) {
       if (BLOCKED_KEYS.has(key)) continue
       const child = properties[key]
       if (child !== undefined) {
-        problems.push(...collectProblems(child, item, [...path, key]))
+        problems.push(...collectProblems(child, item, [...path, key], root))
         continue
       }
+      let matched = false
+      for (const [pattern, patternSchema] of Object.entries(patterns)) {
+        if (matchesPattern(pattern, key)) {
+          matched = true
+          problems.push(...collectProblems(patternSchema, item, [...path, key], root))
+        }
+      }
+      if (matched) continue
       const extra = schema.additionalProperties
       if (extra === false) {
         problems.push({ path: [...path, key], message: `${labelForPath([...path, key])} is not an allowed key here` })
       } else if (isPlainObject(extra)) {
-        problems.push(...collectProblems(extra, item, [...path, key]))
+        problems.push(...collectProblems(extra, item, [...path, key], root))
       }
     }
   }
@@ -216,6 +265,8 @@ export function unsupportedKeywordsIn(schema, found = new Set()) {
       for (const child of Object.values(value)) unsupportedKeywordsIn(child, found)
     } else if (key === 'additionalProperties' || key === 'items') {
       unsupportedKeywordsIn(value, found)
+    } else if ((key === 'patternProperties' || key === '$defs') && isPlainObject(value)) {
+      for (const child of Object.values(value)) unsupportedKeywordsIn(child, found)
     } else if (key === 'oneOf' && Array.isArray(value)) {
       for (const branch of value) unsupportedKeywordsIn(branch, found)
     }

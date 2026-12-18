@@ -45,7 +45,7 @@ async function mount(config = {}) {
 test('language: zh localizes every tool, command, and skill description', async () => {
   const env = await mount({ language: 'zh' })
   try {
-    assert.equal(env.state.tools.length, 19, 'every sisyphus OMD tool registers')
+    assert.equal(env.state.tools.length, 20, 'every sisyphus OMD tool registers')
     for (const tool of env.state.tools) {
       assert.match(tool.description, CJK, `${tool.name} description must be Chinese`)
       assert.equal(tool.description, MESSAGES.zh[`tool.${tool.name}.description`])
@@ -146,7 +146,7 @@ test('both catalogs cover exactly the registered description surface', async () 
         `skill.${skill.name}.whenToUse`,
       ]),
     ]
-    assert.equal(keys.length, 19 + 14 + SKILL_NAMES.length * 2)
+    assert.equal(keys.length, 20 + 14 + SKILL_NAMES.length * 2)
     assert.equal(new Set(keys).size, keys.length, 'no key is registered twice')
     for (const key of keys) {
       for (const language of LANGUAGES) {

@@ -29,6 +29,7 @@ export const TOOL_NAMES = [
   'omd_diagnostics',
   'omd_look_at',
   'omd_mode',
+  'omd_model_preset',
   'omd_status',
   'omd_ui_status',
   'omd_doctor',

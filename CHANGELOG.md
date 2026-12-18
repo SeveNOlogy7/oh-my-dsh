@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.1 — 2026-12-18
+
+### Added
+
+- **Model chain presets (模型链预设).** A preset is a named, reusable package of
+  the model routing document (`agents`/`categories`/`models`). Two new
+  top-level config keys: `modelPresets` (`{name: {description?, agents?,
+  categories?, models?}}`) and `activeModelPreset` (a `string|null` pointer).
+  Switching writes only the single-key pointer; `loadConfig` overlays the
+  preset document after the layered deep merge, so a preset overrides every
+  config layer and inherits-layer aliases in `models.catalog` keep resolving.
+- **In-session switching takes effect on the next step.** New tool
+  `omd_model_preset` (`list`/`switch`/`status`): `switch` persists the pointer
+  through the JSONC-preserving config store first, then refreshes the session
+  state in place (config, cached `modelChain`, persona) — never rebuilding the
+  state object, so hook closures see the new routing — records the new chain's
+  primary via `agent.model.select`, and appends a `model_preset_switched` log
+  event. Unknown presets are refused without writing.
+- **Preset management in the /omd-config settings page.** A preset block above
+  the chain board: list with the active marker and a Default row, plus
+  switch / save-as-preset / copy / delete. Deleting the active preset clears
+  the pointer in the same request. Snapshots carry all three document keys,
+  filling unset sections from the effective config so switching cannot empty an
+  inherited catalog.
+- Schema: `agents`/`categories`/`models` extracted to `$defs` (now referenced
+  by `modelPresets`), and the config-page validator learned
+  `$ref`/`$defs`/`patternProperties`.
+
 ## 0.2.0 — 2026-12-18
 
 ### Changed

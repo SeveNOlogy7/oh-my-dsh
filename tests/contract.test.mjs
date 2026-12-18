@@ -36,15 +36,22 @@ function typeSatisfied(value, declared) {
   return jsonTypesFor(value).some((type) => accepted.has(type))
 }
 
+/** Follow a local `#/$defs/<name>` pointer so shared sub-schemas stay one block. */
+function resolveSchemaNode(node) {
+  const ref = typeof node?.$ref === 'string' && node.$ref.startsWith('#/$defs/') ? node.$ref.slice('#/$defs/'.length) : null
+  return ref !== null ? schema.$defs?.[ref] : node
+}
+
 /**
  * Compare one defaults object against the schema that documents it.
  * A dynamic map (`additionalProperties`) is compared through its value schema.
  */
 function compareDefaults(defaults, schemaNode, trail, problems) {
-  const props = schemaNode?.properties ?? {}
-  const dynamic = typeof schemaNode?.additionalProperties === 'object' ? schemaNode.additionalProperties : null
+  const node = resolveSchemaNode(schemaNode)
+  const props = node?.properties ?? {}
+  const dynamic = typeof node?.additionalProperties === 'object' ? node.additionalProperties : null
   for (const [key, value] of Object.entries(defaults)) {
-    const entry = props[key] ?? dynamic
+    const entry = resolveSchemaNode(props[key]) ?? dynamic
     if (!entry) {
       problems.push(`schema is missing ${trail}${key}`)
       continue
@@ -77,7 +84,7 @@ test('the config schema documents every default key with a matching type', () =>
   }
   for (const [section, value] of Object.entries(DEFAULT_CONFIG)) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
-    compareDefaults(value, schema.properties?.[section], `${section}.`, problems)
+    compareDefaults(value, resolveSchemaNode(schema.properties?.[section]), `${section}.`, problems)
   }
   assert.deepEqual(problems, [])
 })
@@ -106,7 +113,7 @@ test('schema defaults match the runtime defaults exactly', () => {
 })
 
 test('the agent override schema covers every default agent setting', () => {
-  const declared = schema.properties?.agents?.additionalProperties?.properties ?? {}
+  const declared = resolveSchemaNode(schema.properties?.agents)?.additionalProperties?.properties ?? {}
   const missing = Object.keys(DEFAULT_AGENT_SETTINGS.sisyphus).filter((key) => !(key in declared))
   assert.deepEqual(missing, [])
 })
@@ -130,7 +137,7 @@ test('docs/configuration.md lists exactly the agent and category override fields
   const categorySection = /A category accepts: ([^]*?)\n\n/.exec(configurationDoc)
   assert.ok(categorySection, 'docs/configuration.md does not list category fields')
   const documentedCategories = [...categorySection[1].matchAll(/`([a-zA-Z_]+)`/g)].map((match) => match[1])
-  const declaredCategories = Object.keys(schema.properties?.categories?.additionalProperties?.properties ?? {})
+  const declaredCategories = Object.keys(resolveSchemaNode(schema.properties?.categories)?.additionalProperties?.properties ?? {})
   assert.deepEqual(
     declaredCategories.filter((key) => !documentedCategories.includes(key)),
     [],

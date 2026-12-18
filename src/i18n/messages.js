@@ -43,6 +43,8 @@ export const MESSAGES = {
     'tool.omd_notepad.description':
       'Append to an append-only plan notepad (.omd/notepads/<plan>/<section>.md).',
     'tool.omd_mode.description': 'Read or change the current orchestration mode for this agent.',
+    'tool.omd_model_preset.description':
+      'Read or switch the active model preset (model-chain pack) for this workspace.',
     'tool.omd_status.description':
       'Read a compact orchestration status: mode, boulder, plans, tasks, background work, recent ledger.',
     'tool.omd_doctor.description':
@@ -141,6 +143,7 @@ export const MESSAGES = {
     'tool.omd_task_update.description': '更新持久任务：状态、负责人、标题、描述或阻塞项。',
     'tool.omd_notepad.description': '向只追加的计划记事本追加内容（.omd/notepads/<plan>/<section>.md）。',
     'tool.omd_mode.description': '读取或切换当前 agent 的编排模式。',
+    'tool.omd_model_preset.description': '读取或切换当前 agent 工作区生效的模型链预设（model-chain pack）。',
     'tool.omd_status.description': '读取精简的编排状态：模式、boulder、计划、任务、后台工作与最近账本事件。',
     'tool.omd_doctor.description':
       '运行只做报告的 Oh-My-DSH 自检：必需服务、是否还残留按角色注册的旧 preset、当前会话角色、spawn provider、配置与状态可读性、浏览器 bundle、上游锁文件。每项检查输出一行 PASS/WARN/FAIL 及修复建议，绝不修改任何内容。如何解读与汇报见 omd-doctor 技能。',

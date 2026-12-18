@@ -592,6 +592,33 @@ window.__ModuleLoader__.load({
         categoryName: 'Category name',
         categoryNamePlaceholder: 'my-category',
         categorySave: 'Add category',
+        presetTitle: 'Model presets',
+        presetHint: 'A preset is a reusable agents / categories / models bundle; a switch applies on the next session step.',
+        presetDefault: 'Default configuration',
+        presetDefaultHint: 'No preset pointer is set, so the configuration layers apply as written.',
+        presetActiveTag: 'active',
+        presetSwitch: 'Switch',
+        presetSwitchTitle: 'Switch to preset {name}',
+        presetSwitchDefaultTitle: 'Switch back to the default configuration',
+        presetSave: 'Save as preset',
+        presetSaveTitle: 'Save the current agents, categories, and models as a preset',
+        presetNewTitle: 'New preset',
+        presetCopyTitle: 'Copy preset {name}',
+        presetName: 'Preset name',
+        presetNamePlaceholder: 'my-preset',
+        presetPromptSave: 'Save preset',
+        presetErrNameRequired: 'Preset name is required.',
+        presetOverwriteTitle: 'Overwrite preset {name}?',
+        presetOverwriteBody: 'A preset named {name} already exists; saving replaces its agents, categories, and models.',
+        presetOverwriteYes: 'Overwrite and save',
+        presetOverwriteNo: 'Back',
+        presetCopy: 'Copy',
+        presetCopyTitle2: 'Copy preset {name} to a new name',
+        presetDelete: 'Delete',
+        presetDeleteTitle: 'Delete preset {name}',
+        presetDeleteActiveTitle: 'Delete preset {name} and clear the active pointer',
+        presetEmpty: 'No presets are defined yet.',
+        presetUnsetUnsupported: 'This OMD Host cannot remove keys; restart it before switching to the default configuration or deleting a preset.',
       },
       zh: {
         nav: 'OMD',
@@ -828,6 +855,33 @@ window.__ModuleLoader__.load({
         categoryName: '分类名称',
         categoryNamePlaceholder: 'my-category',
         categorySave: '添加分类',
+        presetTitle: '模型链预设',
+        presetHint: '预设是一套可复用的 agents / categories / models 配置包；切换后在会话下一步生效。',
+        presetDefault: '默认配置',
+        presetDefaultHint: '未设置预设指针，配置层按原样生效。',
+        presetActiveTag: '当前生效',
+        presetSwitch: '切换',
+        presetSwitchTitle: '切换到预设 {name}',
+        presetSwitchDefaultTitle: '切回默认配置',
+        presetSave: '保存为预设',
+        presetSaveTitle: '把当前的 agents、categories、models 保存为预设',
+        presetNewTitle: '新预设',
+        presetCopyTitle: '复制预设 {name}',
+        presetName: '预设名称',
+        presetNamePlaceholder: 'my-preset',
+        presetPromptSave: '保存预设',
+        presetErrNameRequired: '预设名称不能为空。',
+        presetOverwriteTitle: '覆盖预设 {name}？',
+        presetOverwriteBody: '名为 {name} 的预设已存在；保存会替换它的 agents、categories、models。',
+        presetOverwriteYes: '覆盖并保存',
+        presetOverwriteNo: '返回',
+        presetCopy: '复制',
+        presetCopyTitle2: '把预设 {name} 复制为新名称',
+        presetDelete: '删除',
+        presetDeleteTitle: '删除预设 {name}',
+        presetDeleteActiveTitle: '删除预设 {name} 并清除当前指针',
+        presetEmpty: '还没有定义任何预设。',
+        presetUnsetUnsupported: '当前 OMD Host 不支持删除键；请先重启再切回默认配置或删除预设。',
       },
     }
 
@@ -2489,6 +2543,150 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    /**
+     * The model-preset block above the chain board.
+     *
+     * Presets are whole-document values the staged form does not edit, so every
+     * action here posts through the same `/omd-config set` route directly and
+     * reloads the envelope; the rows reuse the board's card and button styles.
+     */
+    function presetBoardNode(t, board, handlers) {
+      const children = [
+        h(
+          'div',
+          { key: 'head', className: 'omd-chain-lane-head' },
+          h('h4', { key: 'title', className: 'omd-chain-lane-title' }, t('presetTitle')),
+          h('span', { key: 'hint', className: 'omd-cfg-hint' }, t('presetHint')),
+          chainButton({
+            key: 'save-as',
+            label: t('presetSave'),
+            title: t('presetSaveTitle'),
+            onClick: handlers.onSaveAs,
+            disabled: board.busy,
+          }),
+        ),
+      ]
+      const cards = [
+        h(
+          'div',
+          { key: 'preset:default', className: 'omd-chain-card omd-cfg-preset-card', 'data-omd-preset-default': 'true' },
+          [
+            h(
+              'div',
+              { key: 'head', className: 'omd-chain-card-head' },
+              h(
+                'div',
+                { key: 'name', className: 'omd-chain-card-name' },
+                h('span', { key: 'text', className: 'omd-chain-name' }, t('presetDefault')),
+                board.defaultActive ? h('span', { key: 'active', className: 'omd-cfg-tag omd-cfg-tag-file' }, t('presetActiveTag')) : null,
+              ),
+              h(
+                'div',
+                { key: 'actions', className: 'omd-chain-actions' },
+                chainButton({
+                  key: 'switch-default',
+                  label: t('presetSwitch'),
+                  title: t('presetSwitchDefaultTitle'),
+                  onClick: () => handlers.onSwitch(null),
+                  disabled: board.busy || board.defaultActive,
+                }),
+              ),
+            ),
+            h('div', { key: 'hint', className: 'omd-cfg-hint' }, t('presetDefaultHint')),
+          ],
+        ),
+        ...board.presets.map((preset) =>
+          h(
+            'div',
+            { key: `preset:${preset.name}`, className: 'omd-chain-card omd-cfg-preset-card', 'data-omd-preset': preset.name },
+            [
+              h(
+                'div',
+                { key: 'head', className: 'omd-chain-card-head' },
+                h(
+                  'div',
+                  { key: 'name', className: 'omd-chain-card-name' },
+                  h('span', { key: 'text', className: 'omd-chain-name' }, preset.name),
+                  preset.active ? h('span', { key: 'active', className: 'omd-cfg-tag omd-cfg-tag-file' }, t('presetActiveTag')) : null,
+                ),
+                h(
+                  'div',
+                  { key: 'actions', className: 'omd-chain-actions' },
+                  chainButton({
+                    key: 'switch',
+                    label: t('presetSwitch'),
+                    title: t('presetSwitchTitle', { name: preset.name }),
+                    onClick: () => handlers.onSwitch(preset.name),
+                    disabled: board.busy || preset.active,
+                  }),
+                  chainButton({
+                    key: 'copy',
+                    label: t('presetCopy'),
+                    title: t('presetCopyTitle2', { name: preset.name }),
+                    onClick: () => handlers.onCopy(preset.name),
+                    disabled: board.busy,
+                  }),
+                  chainButton({
+                    key: 'delete',
+                    label: t('presetDelete'),
+                    title: preset.active
+                      ? t('presetDeleteActiveTitle', { name: preset.name })
+                      : t('presetDeleteTitle', { name: preset.name }),
+                    onClick: () => handlers.onDelete(preset.name),
+                    disabled: board.busy,
+                  }),
+                ),
+              ),
+              preset.description === '' ? null : h('div', { key: 'description', className: 'omd-cfg-hint' }, preset.description),
+            ],
+          ),
+        ),
+      ]
+      children.push(h('div', { key: 'cards', className: 'omd-chain-cards' }, cards))
+      if (board.presets.length === 0) children.push(h('div', { key: 'empty', className: 'omd-cfg-hint' }, t('presetEmpty')))
+      if (board.prompt) {
+        const prompt = board.prompt
+        if (prompt.confirm) {
+          children.push(
+            h(
+              'div',
+              { key: 'overwrite', className: 'omd-cfg-notice omd-cfg-notice-warn' },
+              h('div', { key: 'title' }, t('presetOverwriteTitle', { name: textOf(prompt.name) })),
+              h('div', { key: 'body', className: 'omd-cfg-hint' }, t('presetOverwriteBody', { name: textOf(prompt.name) })),
+              h(
+                'div',
+                { key: 'actions', className: 'omd-cfg-bar omd-cfg-bar-plain' },
+                configButton(t('presetOverwriteYes'), handlers.onPromptSubmit, 'primary', board.busy),
+                configButton(t('presetOverwriteNo'), handlers.onPromptCancelConfirm, 'plain', board.busy),
+              ),
+            ),
+          )
+        }
+        children.push(
+          chainEditorFrame(t, {
+            title: prompt.mode === 'copy' ? t('presetCopyTitle', { name: prompt.source === null ? '' : prompt.source }) : t('presetNewTitle'),
+            fields: [
+              chainEditorField(t, {
+                id: 'omd-cfg-preset-name',
+                label: t('presetName'),
+                value: prompt.name,
+                placeholder: t('presetNamePlaceholder'),
+                disabled: board.busy,
+                error: Boolean(prompt.error),
+                onChange: handlers.onPromptField,
+              }),
+            ],
+            error: prompt.error,
+            saveLabel: t('presetPromptSave'),
+            onSave: handlers.onPromptSubmit,
+            onCancel: handlers.onPromptCancel,
+            disabled: board.busy,
+          }),
+        )
+      }
+      return h('section', { key: 'presets', className: 'omd-chain-lane omd-cfg-preset-lane', 'aria-label': t('presetTitle') }, children)
+    }
+
     // Settings page: the section
 
     /**
@@ -2518,6 +2716,9 @@ window.__ModuleLoader__.load({
         // category). It lives in the existing view state on purpose: the hook
         // order is fixed, and stale editor state is dropped with every reload.
         editor: null,
+        // The one open preset-name prompt (save-as-preset or copy). Same rule:
+        // part of the fixed view state, dropped with every reload.
+        preset: null,
       })
       const started = React.useRef(false)
 
@@ -2919,6 +3120,152 @@ window.__ModuleLoader__.load({
         else saveNewCategory()
       }
 
+      // Model-chain presets.
+      //
+      // A preset is a whole {agents, categories, models} document the staged
+      // form never edits, so every action posts through the same
+      // `/omd-config set` route directly (the same busy/message envelope
+      // handling as `save`) and reloads the envelope the answer carries.
+
+      const presetTableOf = () => {
+        const config = envelope && isPlainObject(envelope.config) ? envelope.config : null
+        return config && isPlainObject(config.modelPresets) ? config.modelPresets : {}
+      }
+
+      const activePresetOf = () => {
+        const config = envelope && isPlainObject(envelope.config) ? envelope.config : null
+        return config && typeof config.activeModelPreset === 'string' ? config.activeModelPreset : null
+      }
+
+      const presetWrite = async (patch, unset, keys) => {
+        if (!envelope || saving) return
+        // Presets always use the structured write form: their payloads are
+        // whole documents, and a removal (delete, switch-to-default) can share
+        // the request with a patch, so the form is uniform across actions.
+        const line =
+          unset.length > 0
+            ? `/${CONFIG_COMMAND} set ${JSON.stringify({ patch, unset })}`
+            : `/${CONFIG_COMMAND} set ${JSON.stringify({ patch })}`
+        update({ busy: true, message: null, confirmReload: false })
+        let outcome
+        try {
+          outcome = await run(line)
+        } catch (error) {
+          update({
+            busy: false,
+            message: { kind: 'error', text: t('failed', { message: String(error && error.message ? error.message : error) }) },
+          })
+          return
+        }
+        if (outcome.error) {
+          const text = describeError(outcome.error)
+          update({ busy: false, message: { kind: 'error', text: text === null ? t('noCommand') : text } })
+          return
+        }
+        const next = outcome.envelope
+        if (!next || next.protocol !== CONFIG_PROTOCOL) {
+          update({ busy: false, message: { kind: 'error', text: t('protocolError') } })
+          return
+        }
+        update(
+          Object.assign(
+            {
+              phase: 'ready',
+              busy: false,
+              message: { kind: 'info', text: t('statusSaved', { keys, file: next.file }) },
+            },
+            applyEnvelope(next),
+          ),
+        )
+      }
+
+      const switchPreset = (name) => {
+        if (name === null) {
+          if (!supportsUnset) {
+            update({ message: { kind: 'error', text: t('presetUnsetUnsupported') }, confirmReload: false })
+            return
+          }
+          void presetWrite({}, [['activeModelPreset']], 'activeModelPreset')
+          return
+        }
+        void presetWrite({ activeModelPreset: name }, [], 'activeModelPreset')
+      }
+
+      const deletePreset = (name) => {
+        if (!supportsUnset) {
+          update({ message: { kind: 'error', text: t('presetUnsetUnsupported') }, confirmReload: false })
+          return
+        }
+        const unset = [['modelPresets', name]]
+        if (activePresetOf() === name) unset.push(['activeModelPreset'])
+        void presetWrite({}, unset, unset.map((path) => path.join('.')).join(', '))
+      }
+
+      const openPresetPrompt = (mode, source) =>
+        update({ preset: { mode, source: source === undefined ? null : source, name: '', error: null, confirm: false } })
+
+      const setPresetName = (value) =>
+        setView((previous) =>
+          previous.preset === null
+            ? previous
+            : Object.assign({}, previous, { preset: Object.assign({}, previous.preset, { name: value, error: null, confirm: false }) }),
+        )
+
+      const setPresetError = (text) =>
+        setView((previous) =>
+          previous.preset === null ? previous : Object.assign({}, previous, { preset: Object.assign({}, previous.preset, { error: text }) }),
+        )
+
+      const setPresetConfirm = (value) =>
+        setView((previous) =>
+          previous.preset === null
+            ? previous
+            : Object.assign({}, previous, { preset: Object.assign({}, previous.preset, { confirm: value }) }),
+        )
+
+      const closePresetPrompt = () => setView((previous) => Object.assign({}, previous, { preset: null }))
+
+      /**
+       * The document a prompt would write: the source preset for a copy, or a
+       * snapshot of the file layer's three sections for a save. A section the
+       * file does not set falls back to the effective value, so switching to
+       * the preset cannot silently empty a catalog the file never overrode.
+       */
+      const presetDocumentFor = (prompt) => {
+        if (prompt.mode === 'copy') {
+          const source = prompt.source === null ? undefined : presetTableOf()[prompt.source]
+          return isPlainObject(source) ? cloneJson(source) : null
+        }
+        const document = chainDocument(form)
+        const config = envelope && isPlainObject(envelope.config) ? envelope.config : {}
+        const doc = {}
+        for (const name of DOCUMENT_KEYS) {
+          const own = document !== null && isPlainObject(document[name]) ? document[name] : null
+          if (own !== null && Object.keys(own).length > 0) doc[name] = cloneJson(own)
+          else if (isPlainObject(config[name])) doc[name] = cloneJson(config[name])
+          else doc[name] = {}
+        }
+        return doc
+      }
+
+      const submitPresetPrompt = () => {
+        const prompt = view.preset
+        if (prompt === null) return
+        const name = textOf(prompt.name)
+        if (name === '') {
+          setPresetError(t('presetErrNameRequired'))
+          return
+        }
+        if (presetTableOf()[name] !== undefined && !prompt.confirm) {
+          setPresetConfirm(true)
+          return
+        }
+        const doc = presetDocumentFor(prompt)
+        if (doc === null) return
+        closePresetPrompt()
+        void presetWrite({ modelPresets: { [name]: doc } }, [], `modelPresets.${name}`)
+      }
+
       React.useEffect(() => {
         if (started.current || !controller) return
         started.current = true
@@ -3007,6 +3354,29 @@ window.__ModuleLoader__.load({
           onDeleteModel: deleteModelAlias,
           onAddCategory: () => openEditor(editorForNewCategory()),
           onAddModel: () => openModelEditor(null),
+        }
+        const presetBoard = {
+          busy: boardBusy,
+          presets: Object.keys(presetTableOf()).map((name) => ({
+            name,
+            description:
+              isPlainObject(presetTableOf()[name]) && typeof presetTableOf()[name].description === 'string'
+                ? presetTableOf()[name].description
+                : '',
+            active: activePresetOf() === name,
+          })),
+          defaultActive: activePresetOf() === null,
+          prompt: view.preset,
+        }
+        const presetHandlers = {
+          onSwitch: switchPreset,
+          onCopy: (name) => openPresetPrompt('copy', name),
+          onDelete: deletePreset,
+          onSaveAs: () => openPresetPrompt('save', null),
+          onPromptField: setPresetName,
+          onPromptSubmit: submitPresetPrompt,
+          onPromptCancel: closePresetPrompt,
+          onPromptCancelConfirm: () => setPresetConfirm(false),
         }
         const stepEditorFor = (kind, name) => {
           const editor = view.editor
@@ -3248,6 +3618,7 @@ window.__ModuleLoader__.load({
           if (group.id === 'advanced') {
             return h('div', { key: group.id, className: 'omd-cfg-section omd-cfg-section-wide' }, [
               h('div', { key: 'heading', className: 'omd-cfg-h', role: 'heading', 'aria-level': 3 }, t(group.labelKey)),
+              presetBoardNode(t, presetBoard, presetHandlers),
               boardNode,
               advancedJson,
             ])

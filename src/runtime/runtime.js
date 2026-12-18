@@ -1,5 +1,5 @@
 import os from 'node:os'
-import { loadConfig, agentSettings } from '../core/config.js'
+import { loadConfig, agentSettings, chainFor } from '../core/config.js'
 import { AGENTS, canDelegate, isReadOnly, skillsFor, agentIdFromPreset } from '../agents/registry.js'
 import { loadAgentPrompt, loadModePrompt } from '../agents/prompts.js'
 import { safeStem } from '../core/paths.js'
@@ -192,6 +192,64 @@ export class Runtime {
     state.personaText = personaText
     state.settings = settings
     return true
+  }
+
+  /**
+   * Re-read the layered configuration after a model-preset switch and update
+   * the agent's state in place.
+   *
+   * The hooks installed on this agent close over the state object itself, so
+   * the state is never rebuilt here: the same object gets the new `config`
+   * (with the preset overlay already applied by `loadConfig`) and the model
+   * chain cache is cleared so the next model request resolves a fresh chain.
+   * The persona and per-role settings are recomputed from the new config the
+   * same way `refreshRole` does, because a preset can change `agents` keys.
+   */
+  async reloadModelPreset(agent) {
+    const state = await this.stateFor(agent)
+    const loaded = await loadConfig({ workspace: state.cwd, home: os.homedir() })
+    state.config = loaded.config
+    state.diagnostics = loaded.diagnostics
+    this.scheduler.setLimit(loaded.config.delegation.maxConcurrent)
+    const { personaText, settings } = await this.personaFor(state.role, loaded.config)
+    state.personaText = personaText
+    state.settings = settings
+    state.modelChain = null
+    state.modelIndex = 0
+    state.pendingFallback = null
+    this.#selectNextModelRoute(state, loaded.config)
+    this.log('info', 'model_preset_switched', {
+      agentId: agent.id,
+      preset: loaded.config.activeModelPreset ?? null,
+      workspace: state.cwd,
+    })
+    return state
+  }
+
+  /**
+   * Record the new chain's primary as the selection for the NEXT step, through
+   * the same `agent.model.select` channel the hooks use. A delegated child's
+   * creation route is authoritative for its whole session, so it is left alone.
+   */
+  #selectNextModelRoute(state, config) {
+    if (!config?.hooks?.modelRouting) return
+    const agent = state.agent
+    if (!agent?.model || typeof agent.model.select !== 'function') return
+    const header = agent?.session?.header
+    const delegated = Boolean(header && (header.origin === 'subagent' || header.parentSession != null))
+    if (delegated && agent.options?.provider && agent.options?.model) return
+    const chain = chainFor(config, { agentId: state.routeAgent, category: state.category })
+    const primary = chain.steps.find((step) => step.valid)
+    if (!primary) return
+    const selection = { provider: primary.provider, model: primary.model }
+    if (typeof primary.reasoningEffort === 'string' && primary.reasoningEffort) {
+      selection.reasoningEffort = primary.reasoningEffort
+    }
+    try {
+      agent.model.select(selection)
+    } catch {
+      // a refused selection keeps the previous route; the next step falls back
+    }
   }
 
   async refreshMode(state) {

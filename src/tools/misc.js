@@ -1,5 +1,7 @@
 import path from 'node:path'
 import { UI_PACKAGE } from '../core/constants.js'
+import { chainFor } from '../core/config.js'
+import { createConfigStore } from '../config-page/config-store.js'
 import { buildStatus, renderStatus } from '../state/status.js'
 import { runDoctor, renderDoctor } from '../state/doctor.js'
 import { appendNotepad } from '../state/notepads.js'
@@ -76,6 +78,75 @@ export function createMiscTools(runtime) {
         const saved = await runtime.setMode(parent, args.mode)
         await runtime.ledger(state.cwd, { event: 'mode-set', agent: state.role, mode: args.mode })
         return `mode set to ${saved.mode}`
+      },
+    ),
+  )
+
+  tools.push(
+    textTool(
+      'omd_model_preset',
+      t(
+        'tool.omd_model_preset.description',
+        'Read or switch the active model preset (model-chain pack) for this workspace.',
+      ),
+      {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['list', 'switch', 'status'] },
+          name: { type: 'string', description: 'Preset name, required for action=switch.' },
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      async (args, exec) => {
+        const parent = requireAgent(exec)
+        const state = await runtime.stateFor(parent)
+        const config = state.config ?? {}
+        const presets = config.modelPresets ?? {}
+        if (args.action === 'list') {
+          const names = Object.keys(presets)
+          if (names.length === 0) return 'no model presets are defined in this workspace'
+          const current = config.activeModelPreset ?? null
+          const lines = names.map((name) => {
+            const preset = presets[name] ?? {}
+            const description = typeof preset.description === 'string' && preset.description.trim() ? preset.description.trim() : 'no description'
+            const marker = name === current ? ' (active)' : ''
+            return `${name}${marker}: ${description}`
+          })
+          return `model presets:\n${lines.join('\n')}`
+        }
+        if (args.action === 'status') {
+          const current = config.activeModelPreset ?? null
+          const chain = chainFor(config, { agentId: state.routeAgent, category: state.category })
+          const steps = chain.steps
+            .map((step) => (step.valid ? `${step.provider}/${step.model}` : `invalid step ${step.index}${step.ref ? ` (${step.ref})` : ''}`))
+            .join(' -> ')
+          return [
+            `active preset: ${current ?? '(none)'}`,
+            `chain (${chain.source}): ${steps || '(empty)'}`,
+          ].join('\n')
+        }
+        // action === 'switch'
+        if (args.action !== 'switch') throw new Error(`unknown action: ${args.action}`)
+        if (!args.name || !args.name.trim()) throw new Error('name is required for action=switch')
+        const name = args.name.trim()
+        if (!presets[name]) {
+          const known = Object.keys(presets)
+          throw new Error(
+            known.length > 0
+              ? `unknown model preset: ${name} (available presets: ${known.join(', ')})`
+              : `unknown model preset: ${name} (no model presets are defined in this workspace)`,
+          )
+        }
+        // Write the pointer to the workspace file first; the in-memory refresh
+        // only runs once the on-disk configuration is the source of truth.
+        const store = createConfigStore({})
+        const written = await store.write(state.cwd, { activeModelPreset: name })
+        if (!written.ok) {
+          throw new Error(`cannot switch the model preset: ${written.error?.message ?? 'the config write failed'}`)
+        }
+        await runtime.reloadModelPreset(parent)
+        return `model preset switched to ${name} (effective for the next model request)`
       },
     ),
   )

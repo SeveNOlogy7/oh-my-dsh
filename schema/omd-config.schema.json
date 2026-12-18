@@ -16,104 +16,21 @@
       },
       "additionalProperties": false
     },
-    "agents": {
+    "agents": { "$ref": "#/$defs/agentSettingsMap" },
+    "categories": { "$ref": "#/$defs/categorySettingsMap" },
+    "models": { "$ref": "#/$defs/modelsDoc" },
+    "modelPresets": {
       "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "provider": { "type": ["string", "null"] },
-          "model": { "type": ["string", "null"] },
-          "modelRef": { "type": ["string", "null"] },
-          "chain": {
-            "type": "array",
-            "description": "Ordered model chain: index 0 is the primary route, later entries are fallbacks tried when a model request fails.",
-            "items": {
-              "oneOf": [
-                { "type": "string" },
-                {
-                  "type": "object",
-                  "properties": {
-                    "provider": { "type": ["string", "null"] },
-                    "model": { "type": ["string", "null"] },
-                    "modelRef": { "type": ["string", "null"] },
-                    "reasoningEffort": { "type": ["string", "null"] },
-                    "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
-                    "maxTokens": { "type": ["integer", "null"], "minimum": 1 }
-                  },
-                  "additionalProperties": true
-                }
-              ]
-            }
-          },
-          "reasoningEffort": { "type": ["string", "null"] },
-          "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
-          "maxTokens": { "type": ["integer", "null"], "minimum": 1 },
-          "promptAppend": { "type": "string" },
-          "readOnly": { "type": ["boolean", "null"] },
-          "canDelegate": { "type": ["boolean", "null"] },
-          "allowedSubagents": { "type": "array", "items": { "type": "string" } }
-        },
-        "additionalProperties": true
-      }
-    },
-    "categories": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "description": { "type": "string" },
-          "modelRef": { "type": ["string", "null"] },
-          "chain": {
-            "type": "array",
-            "description": "Ordered model chain: index 0 is the primary route, later entries are fallbacks tried when a model request fails.",
-            "items": {
-              "oneOf": [
-                { "type": "string" },
-                {
-                  "type": "object",
-                  "properties": {
-                    "provider": { "type": ["string", "null"] },
-                    "model": { "type": ["string", "null"] },
-                    "modelRef": { "type": ["string", "null"] },
-                    "reasoningEffort": { "type": ["string", "null"] },
-                    "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
-                    "maxTokens": { "type": ["integer", "null"], "minimum": 1 }
-                  },
-                  "additionalProperties": true
-                }
-              ]
-            }
-          },
-          "provider": { "type": ["string", "null"] },
-          "model": { "type": ["string", "null"] },
-          "reasoningEffort": { "type": ["string", "null"] },
-          "maxTokens": { "type": ["integer", "null"], "minimum": 1 },
-          "promptAppend": { "type": "string" },
-          "disabled": { "type": "boolean" }
-        },
-        "additionalProperties": true
-      }
-    },
-    "models": {
-      "type": "object",
-      "properties": {
-        "catalog": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "provider": { "type": "string" },
-              "model": { "type": "string" },
-              "reasoningEffort": { "type": "string" },
-              "temperature": { "type": "number" },
-              "maxTokens": { "type": "integer" }
-            },
-            "required": ["provider", "model"],
-            "additionalProperties": false
-          }
-        }
+      "description": "Reusable model-chain presets: named documents of {description?, agents?, categories?, models?} applied over every layer when activeModelPreset names them.",
+      "patternProperties": {
+        "^.+$": { "$ref": "#/$defs/modelPresetDoc" }
       },
       "additionalProperties": false
+    },
+    "activeModelPreset": {
+      "type": ["string", "null"],
+      "description": "Name of the modelPresets entry applied after every layer, or null for none.",
+      "default": null
     },
     "delegation": {
       "type": "object",
@@ -203,5 +120,116 @@
       "additionalProperties": false
     },
     "telemetry": { "type": "boolean", "default": false }
+  },
+  "$defs": {
+    "agentSettingsMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "provider": { "type": ["string", "null"] },
+          "model": { "type": ["string", "null"] },
+          "modelRef": { "type": ["string", "null"] },
+          "chain": {
+            "type": "array",
+            "description": "Ordered model chain: index 0 is the primary route, later entries are fallbacks tried when a model request fails.",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "provider": { "type": ["string", "null"] },
+                    "model": { "type": ["string", "null"] },
+                    "modelRef": { "type": ["string", "null"] },
+                    "reasoningEffort": { "type": ["string", "null"] },
+                    "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
+                    "maxTokens": { "type": ["integer", "null"], "minimum": 1 }
+                  },
+                  "additionalProperties": true
+                }
+              ]
+            }
+          },
+          "reasoningEffort": { "type": ["string", "null"] },
+          "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
+          "maxTokens": { "type": ["integer", "null"], "minimum": 1 },
+          "promptAppend": { "type": "string" },
+          "readOnly": { "type": ["boolean", "null"] },
+          "canDelegate": { "type": ["boolean", "null"] },
+          "allowedSubagents": { "type": "array", "items": { "type": "string" } }
+        },
+        "additionalProperties": true
+      }
+    },
+    "categorySettingsMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "description": { "type": "string" },
+          "modelRef": { "type": ["string", "null"] },
+          "chain": {
+            "type": "array",
+            "description": "Ordered model chain: index 0 is the primary route, later entries are fallbacks tried when a model request fails.",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "provider": { "type": ["string", "null"] },
+                    "model": { "type": ["string", "null"] },
+                    "modelRef": { "type": ["string", "null"] },
+                    "reasoningEffort": { "type": ["string", "null"] },
+                    "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
+                    "maxTokens": { "type": ["integer", "null"], "minimum": 1 }
+                  },
+                  "additionalProperties": true
+                }
+              ]
+            }
+          },
+          "provider": { "type": ["string", "null"] },
+          "model": { "type": ["string", "null"] },
+          "reasoningEffort": { "type": ["string", "null"] },
+          "maxTokens": { "type": ["integer", "null"], "minimum": 1 },
+          "promptAppend": { "type": "string" },
+          "disabled": { "type": "boolean" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "modelsDoc": {
+      "type": "object",
+      "properties": {
+        "catalog": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "provider": { "type": "string" },
+              "model": { "type": "string" },
+              "reasoningEffort": { "type": "string" },
+              "temperature": { "type": "number" },
+              "maxTokens": { "type": "integer" }
+            },
+            "required": ["provider", "model"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "modelPresetDoc": {
+      "type": "object",
+      "properties": {
+        "description": { "type": "string" },
+        "agents": { "$ref": "#/$defs/agentSettingsMap" },
+        "categories": { "$ref": "#/$defs/categorySettingsMap" },
+        "models": { "$ref": "#/$defs/modelsDoc" }
+      },
+      "additionalProperties": false
+    }
   }
 }

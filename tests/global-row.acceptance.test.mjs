@@ -257,6 +257,7 @@ test('C1: a non-OMD preset gets the orchestration surface, an empty persona, and
           'omd_session_search',
           'omd_notepad',
           'omd_mode',
+          'omd_model_preset',
           'omd_status',
           'omd_doctor',
           'omd_diagnostics',
@@ -338,11 +339,12 @@ test('C2: each of the eleven roles keeps its historical tool policy', async () =
         assert.ok(omd.includes('omd_delegate'), `omd-${id} keeps omd_delegate`)
         assert.ok(omd.length > 9, `omd-${id} keeps the full orchestration surface`)
       } else {
-        assert.equal(omd.length, 9, `omd-${id} sees exactly the nine non-delegating omd_* tools`)
+        assert.equal(omd.length, 10, `omd-${id} sees exactly the ten non-delegating omd_* tools`)
         assert.deepEqual(omd, [
           'omd_diagnostics',
           'omd_doctor',
           'omd_mode',
+          'omd_model_preset',
           'omd_notepad',
           'omd_session_list',
           'omd_session_read',

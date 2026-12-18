@@ -73,7 +73,7 @@ OMD tool names: `omd_delegate`, `omd_background_output`,
 `omd_background_cancel`, `omd_background_list`, `omd_session_list`,
 `omd_session_read`, `omd_session_search`, `omd_task_create`, `omd_task_get`,
 `omd_task_list`, `omd_task_update`, `omd_notepad`, `omd_lsp`,
-`omd_diagnostics`, `omd_look_at`, `omd_mode`, `omd_status`, `omd_ui_status`,
+`omd_diagnostics`, `omd_look_at`, `omd_mode`, `omd_model_preset`, `omd_status`, `omd_ui_status`,
 `omd_doctor`.
 `omd_ui_status` reports the Host's browser-bundle composition and has no OmO
 counterpart, because OmO has no separate client plugin surface.

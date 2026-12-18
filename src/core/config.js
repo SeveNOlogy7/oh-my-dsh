@@ -111,8 +111,43 @@ export async function loadConfig({ workspace, home = os.homedir(), candidates } 
     }
   }
   if (disabledHooks.size) merged.disabledHooks = [...disabledHooks]
+  merged = applyActiveModelPreset(merged, diagnostics, root)
   const normalized = normalizeConfig(merged, diagnostics, root)
   return { config: normalized, sources, diagnostics, bom: sawBom }
+}
+
+/**
+ * Overlay the active model preset over the merged layered configuration.
+ *
+ * A preset is applied last, after every layer, so it overrides the user and
+ * project layers wherever it names a key — that is what makes "preset" a whole
+ * model-chain pack rather than one more layer. Only the configuration keys
+ * (`agents`, `categories`, `models`) are overlaid: a preset's `description` is
+ * documentation for the picker, not a configuration value. A pointer that
+ * names no preset is a warning, not an error: the configuration the layers
+ * produced still loads exactly as they wrote it.
+ */
+function applyActiveModelPreset(merged, diagnostics, workspace) {
+  const name = activePresetName(merged.activeModelPreset)
+  if (!name) return merged
+  const preset = isPlainObject(merged.modelPresets) ? merged.modelPresets[name] : undefined
+  if (!isPlainObject(preset)) {
+    diagnostics.push({ path: workspace, reason: 'unknown-preset', detail: name })
+    return merged
+  }
+  const overlay = {}
+  for (const key of ['agents', 'categories', 'models']) {
+    if (isPlainObject(preset[key])) overlay[key] = preset[key]
+  }
+  if (Object.keys(overlay).length === 0) return merged
+  return mergeDeep(merged, overlay)
+}
+
+/** A usable preset name: a non-empty trimmed string, otherwise no pointer. */
+function activePresetName(value) {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed.length ? trimmed : null
 }
 
 export function normalizeConfig(input, diagnostics = [], workspace = process.cwd()) {
@@ -132,6 +167,10 @@ export function normalizeConfig(input, diagnostics = [], workspace = process.cwd
   config.categories = isPlainObject(config.categories) ? config.categories : {}
   config.models = isPlainObject(config.models) ? config.models : { catalog: {} }
   config.models.catalog = isPlainObject(config.models.catalog) ? config.models.catalog : {}
+  config.modelPresets = isPlainObject(config.modelPresets)
+    ? Object.fromEntries(Object.entries(config.modelPresets).filter(([, preset]) => isPlainObject(preset)))
+    : {}
+  config.activeModelPreset = activePresetName(config.activeModelPreset)
   config.delegation = { ...DEFAULT_CONFIG.delegation, ...(isPlainObject(config.delegation) ? config.delegation : {}) }
   config.delegation.maxConcurrent = positiveInt(config.delegation.maxConcurrent, 5)
   config.delegation.maxDepth = nonNegativeInt(config.delegation.maxDepth, 1)

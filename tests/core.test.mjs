@@ -156,6 +156,8 @@ test('default config has the exact documented key set', () => {
   assert.equal(DEFAULT_CONFIG.keywordHook, true)
   assert.equal(DEFAULT_CONFIG.taskSystem.enabled, false)
   assert.equal(DEFAULT_CONFIG.delegation.maxConcurrent, 5)
+  assert.deepEqual(DEFAULT_CONFIG.modelPresets, {})
+  assert.equal(DEFAULT_CONFIG.activeModelPreset, null)
 })
 
 test('config merge is layered, unions disabled hooks, and blocks prototype pollution', async () => {

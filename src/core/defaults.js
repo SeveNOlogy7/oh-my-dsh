@@ -7,6 +7,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   agents: Object.freeze({}),
   categories: Object.freeze({}),
   models: Object.freeze({ catalog: Object.freeze({}) }),
+  modelPresets: Object.freeze({}),
+  activeModelPreset: null,
   delegation: Object.freeze({
     maxConcurrent: 5,
     maxDepth: 1,
