@@ -7,7 +7,8 @@ import { userMessage } from '../core/message.js'
 import { isInside } from '../core/paths.js'
 import { readTextSafe } from '../core/atomic.js'
 import { readBoulderSlot } from '../state/boulder.js'
-import { planSince, readPlan, validatePlanFormat } from '../state/plan.js'
+import { planSince, parsePlan, readPlan, validatePlanFormat } from '../state/plan.js'
+import { syncPlanToTeamBoard } from '../state/team-mirror.js'
 import { TaskStore } from '../state/tasks.js'
 import { bumpContinuation } from '../state/modes.js'
 import { loadRules, makeRulesSection } from './rules.js'
@@ -118,6 +119,30 @@ export async function installAgentHooks(runtime, agent, state) {
       state.evidence = { since, baseline: 0, verification: 0, verifiedAt: 0, artifacts: 0 }
     }
     return state.evidence
+  }
+
+  /**
+   * Fire-and-forget mirror of the active plan onto the host Agent Teams board.
+   * Board state is a presentation concern: the mirror must never delay or
+   * break a turn, so every failure is logged and swallowed.
+   */
+  const mirrorPlan = (plan) => {
+    const mirrorOn = state.config?.ultrawork?.teamBoardMirror !== false
+    if (!mirrorOn || !plan) return Promise.resolve()
+    return syncPlanToTeamBoard({
+      ctx: runtime.ctx,
+      agent,
+      root: !isDelegatedAgent(agent),
+      plan,
+      workspace: state.cwd,
+      autoEnable: state.config?.ultrawork?.teamBoardAutoEnable !== false,
+      ledger: (event) => runtime.ledger(state.cwd, { ...event, agent: state.role, mode: state.mode?.mode ?? null }),
+    }).catch((error) => {
+      runtime.log('warn', 'team-mirror-failed', {
+        agentId: agent.id,
+        error: String(error?.message ?? error),
+      })
+    })
   }
 
   const register = () => {
@@ -513,6 +538,9 @@ export async function installAgentHooks(runtime, agent, state) {
           }
           if (typeof agent.steer !== 'function') return
           const { plan, executing } = await currentPlan(state)
+          // Board mirror is fire-and-forget so a slow Host service can never
+          // hold the turn open past its close.
+          void mirrorPlan(plan)
           let taskSummary = null
           try {
             const summary = await new TaskStore(state.cwd).summary()
@@ -656,6 +684,9 @@ export async function installAgentHooks(runtime, agent, state) {
                   ],
                 }
               }
+              // A freshly written plan should reach the shared board the moment
+              // it exists, not only on the next turn-stopping continuation.
+              if (state.mode?.mode) void mirrorPlan(parsePlan(read.value, absolute))
             }
           }
           return nextDecision

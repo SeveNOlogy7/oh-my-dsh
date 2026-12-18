@@ -42,7 +42,7 @@ function envelope(overrides = {}) {
       keywords: { ultrawork: true, team: true, hyperplan: true },
       taskSystem: { enabled: false },
       delegation: { maxConcurrent: 5, maxDepth: 1, defaultBackground: false, waitTimeoutMs: 600000, childPreset: null },
-      ultrawork: { maxContinuationRounds: 20, requirePlanGate: true, requireBaseline: true, dualEvidence: true },
+      ultrawork: { maxContinuationRounds: 20, requirePlanGate: true, requireBaseline: true, dualEvidence: true, teamBoardMirror: true, teamBoardAutoEnable: true },
       hooks: {
         commentChecker: 'warn',
         todoContinuation: true,
@@ -63,7 +63,7 @@ function envelope(overrides = {}) {
       keywords: { ultrawork: true, team: true, hyperplan: true },
       taskSystem: { enabled: false },
       delegation: { maxConcurrent: 3, maxDepth: 1, defaultBackground: false, waitTimeoutMs: 600000, childPreset: null },
-      ultrawork: { maxContinuationRounds: 20, requirePlanGate: true, requireBaseline: true, dualEvidence: true },
+      ultrawork: { maxContinuationRounds: 20, requirePlanGate: true, requireBaseline: true, dualEvidence: true, teamBoardMirror: true, teamBoardAutoEnable: true },
       hooks: {
         commentChecker: 'warn',
         todoContinuation: true,
@@ -129,6 +129,8 @@ test('both dictionaries carry the same keys, including the new field and provena
     'requirePlanGate',
     'requireBaseline',
     'dualEvidence',
+    'teamBoardMirror',
+    'teamBoardAutoEnable',
     'childPreset',
     'provenanceFile',
     'provenanceLayer',
@@ -174,7 +176,7 @@ test('every effective configuration key gets a control, grouped by purpose', asy
   }
 
   const checkboxes = findAll(tree, (node) => node.type === 'input' && node.props.type === 'checkbox')
-  assert.equal(checkboxes.length, 14, 'keyword hook, task system, three keywords, delegation default, five hooks, and three ultrawork gates')
+  assert.equal(checkboxes.length, 16, 'keyword hook, task system, three keywords, delegation default, five hooks, three ultrawork gates, and the two team-board mirror switches')
   const selects = findAll(tree, (node) => node.type === 'select')
   assert.equal(selects.length, 1, 'the comment checker is a select with off/warn/block')
   const textInputs = findAll(tree, (node) => node.type === 'input' && node.props.type === 'text')

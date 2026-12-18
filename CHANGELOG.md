@@ -24,6 +24,20 @@
   the pointer in the same request. Snapshots carry all three document keys,
   filling unset sections from the effective config so switching cannot empty an
   inherited catalog.
+- **Plan tasks now appear on the host Agent Teams shared board.** Ultrawork
+  plans live as checkbox rows in `.omd/plans/*.md`, so the session panel's
+  shared-tasks column stayed empty while the work was real (the subagent column
+  worked, the task column never did). `src/state/team-mirror.js` now mirrors
+  each row onto the board — one board task per row, mapped through
+  `.omd/team-mirror.json`, completion/reopen kept in sync, stale rows pruned
+  from the mapping without deleting board tasks — from two sync points: the
+  turn-stopping continuation (after `currentPlan`) and the post-execute
+  plan-file write, so tasks appear the moment a plan is registered. Only the
+  root session mirrors, so delegated children cannot duplicate rows. Two new
+  `ultrawork` settings (both default true, on the /omd-config page):
+  `teamBoardMirror` (the mirror itself) and `teamBoardAutoEnable` (enable
+  Agent Teams for the root session when the board is off, logged as a
+  `team-board-enabled` ledger event, so the shared board and its panel exist).
 - Schema: `agents`/`categories`/`models` extracted to `$defs` (now referenced
   by `modelPresets`), and the config-page validator learned
   `$ref`/`$defs`/`patternProperties`.

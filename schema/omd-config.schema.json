@@ -56,7 +56,9 @@
         "requireBaseline": { "type": "boolean", "default": true },
         "dualEvidence": { "type": "boolean", "default": true },
         "maxWaves": { "type": "integer", "minimum": 1, "default": 8 },
-        "maxContinuationRounds": { "type": "integer", "minimum": 1, "default": 20 }
+        "maxContinuationRounds": { "type": "integer", "minimum": 1, "default": 20 },
+        "teamBoardMirror": { "type": "boolean", "default": true },
+        "teamBoardAutoEnable": { "type": "boolean", "default": true }
       },
       "additionalProperties": false
     },

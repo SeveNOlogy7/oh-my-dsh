@@ -24,6 +24,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     dualEvidence: true,
     maxWaves: 8,
     maxContinuationRounds: 20,
+    teamBoardMirror: true,
+    teamBoardAutoEnable: true,
   }),
   review: Object.freeze({ maxRounds: 2, highAccuracyDefault: false }),
   hooks: Object.freeze({
