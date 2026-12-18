@@ -22,6 +22,7 @@
  */
 import path from 'node:path'
 import { CONFIG_COMMAND_NAME, createConfigPage, parseConfigInput } from './index.js'
+import { fetchLatestVersion, isNewerVersion, packageInfo, performUpgrade } from './upgrade.js'
 
 /** Exact route below `/api`; namespaced so a second OMD row cannot collide. */
 export const CONFIG_ROUTE = '/api/omd/config'
@@ -108,6 +109,13 @@ function answer(status, body) {
  */
 const ROUTES_CACHE_MS = 60000
 
+/**
+ * The registry's `latest` for the OMD package, cached so a page mount does
+ * not pay a network round trip every time. Offline compositions keep the
+ * cached value until it expires, then answer `null` (no upgrade offered).
+ */
+const LATEST_CACHE_MS = 600000
+
 function providerRoutesOf(llm) {
   const text = (value) => (typeof value === 'string' ? value : '')
   return (async () => {
@@ -149,17 +157,41 @@ async function liveRoutes(ctx, cache) {
   return cache.value
 }
 
+/** The read envelope's package section: installed version + registry latest. */
+async function packageSection(cache, options) {
+  const info = packageInfo(options.packageRoot)
+  if (info === null) return null
+  const now = Date.now()
+  if (cache.latest !== undefined && now - cache.latestAt < LATEST_CACHE_MS) {
+    return { name: info.name, version: info.version, latest: cache.latest, updateAvailable: isNewerVersion(cache.latest, info.version) }
+  }
+  let latest = null
+  try {
+    latest = await fetchLatestVersion(info.name, options.latestFetchOptions ?? {})
+  } catch {
+    latest = null
+  }
+  cache.latest = latest
+  cache.latestAt = now
+  return { name: info.name, version: info.version, latest, updateAvailable: isNewerVersion(latest, info.version) }
+}
+
 /**
  * Build the route handler.
  * @param options.page - pre-built config page service (tests pass their own).
  * @param options.language - the plugin row's language, for the read-only section.
  * @param options.log - optional warning sink for unexpected failures.
+ * @param options.packageRoot - the OMD package root the version/upgrade facts
+ *   describe (tests point this at a fixture).
+ * @param options.latestFetchOptions - forwarded to `fetchLatestVersion`.
+ * @param options.upgradeOptions - forwarded to `performUpgrade`.
  */
 export function createConfigTransport(ctx, options = {}) {
   const page = options.page ?? createConfigPage()
   const language = typeof options.language === 'string' ? options.language : 'en'
   const log = typeof options.log === 'function' ? options.log : () => {}
   const routesCache = { at: 0, value: null }
+  const latestCache = { latestAt: 0 }
 
   return async function handleConfigRequest(request) {
     let body
@@ -183,6 +215,22 @@ export function createConfigTransport(ctx, options = {}) {
     if (parsed.kind === 'usage') {
       return answer(400, { error: { kind: 'command', message: parsed.message } })
     }
+    if (parsed.kind === 'upgrade') {
+      try {
+        // Refusals (a source checkout, a linked install) are outcomes the page
+        // must be able to show, so they answer 200 with `ok: false`.
+        const upgrade = await performUpgrade({
+          packageRoot: options.packageRoot,
+          latestVersion: latestCache.latest ?? null,
+          ...(options.upgradeOptions ?? {}),
+        })
+        return answer(200, { ok: upgrade.ok, upgrade })
+      } catch (error) {
+        const message = String(error?.message ?? error)
+        log('config-upgrade-failed', { error: message })
+        return answer(500, { error: { kind: 'command', message: `omd-config upgrade failed: ${message}` } })
+      }
+    }
     try {
       // Both write forms travel as one parsed request: `patch` only for the
       // legacy `set {<patch>}` line, plus `unset` for the structured one.
@@ -199,6 +247,10 @@ export function createConfigTransport(ctx, options = {}) {
         // not carry them — the page keeps the routes it read on mount.
         const routes = await liveRoutes(ctx, routesCache)
         if (routes !== null) result.routes = routes
+        // The page's version line and its upgrade control: the installed
+        // version plus the registry's latest, best-effort.
+        const pkg = await packageSection(latestCache, options)
+        if (pkg !== null) result.package = pkg
       }
       // The page service already answers with its own protocol number and `ok`,
       // so the page parses one envelope shape whether it came from this route or

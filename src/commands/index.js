@@ -456,6 +456,12 @@ export function createCommands(runtime) {
       const state = await runtime.stateFor(agent)
       const parsed = parseConfigInput(rawInput)
       if (parsed.kind === 'usage') return failure(parsed.message)
+      // The upgrade replaces the installed package inside the DSH profile —
+      // profile context the session command plane does not have. The settings
+      // page runs it over its own transport.
+      if (parsed.kind === 'upgrade') {
+        return failure('upgrade runs from the OMD settings page: it replaces the installed plugin package and needs the DSH profile context')
+      }
       try {
         const result =
           parsed.kind === 'read'

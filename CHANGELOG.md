@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.4 — 2026-12-18
+
+### Added
+
+- **The settings page shows the installed version and can upgrade itself.**
+  The page header now carries a version chip (`version 0.2.3`). When the npm
+  registry knows a newer release (checked best-effort, cached 10 min, 5 s
+  timeout; offline simply shows the installed version), the chip lights green
+  and offers an `Upgrade to <x.y.z>` button. Clicking it sends
+  `/omd-config upgrade` over the page's own transport: the Host replaces the
+  plugin package inside the DSH profile that installed it, using the profile's
+  own package manager (`pnpm`/`yarn`/`npm`, picked by lockfile), then the page
+  reloads and says the new version is loaded after a DSH restart.
+  Two installs deliberately refuse with an actionable message instead of
+  pretending: a git source checkout ("update it with git pull") and a
+  `link:`/`file:` development dependency (the registry install would silently
+  overwrite the link). The human-typed `/omd-config upgrade` line answers with
+  a pointer to the settings page, since the upgrade needs the profile context
+  the session command plane does not have.
+
 ## 0.2.3 — 2026-12-18
 
 ### Fixed

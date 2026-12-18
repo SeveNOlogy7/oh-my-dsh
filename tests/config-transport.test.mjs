@@ -17,6 +17,9 @@ import { createFakeContext, emit } from './helpers/fake-context.mjs'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1'), '..')
 
+/** Keep the read tests offline: the package section degrades to no latest. */
+const OFFLINE_LATEST = { latestFetchOptions: { fetchImpl: async () => { throw new Error('offline') } } }
+
 async function tempWorkspace(config = null) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'omd-transport-'))
   const workspace = path.join(dir, 'project')
@@ -124,6 +127,7 @@ test('a read answers the envelope the /omd-config command answers with', async (
   const handler = createConfigTransport(ctx, {
     page: createConfigPage({ home: os.tmpdir(), packageRoot: root }),
     language: 'en',
+    ...OFFLINE_LATEST,
   })
   const response = await handler(post({ line: '/omd-config', sessionId: 'session-1' }))
   assert.equal(response.status, 200)
@@ -163,6 +167,7 @@ test('a read carries the Host live provider routes for the editor suggestions', 
   const handler = createConfigTransport(ctx, {
     page: createConfigPage({ home: os.tmpdir(), packageRoot: root }),
     language: 'en',
+    ...OFFLINE_LATEST,
   })
   const response = await handler(post({ line: '/omd-config', sessionId: 'session-1' }))
   assert.equal(response.status, 200)
@@ -181,6 +186,7 @@ test('a composition without the llm service answers the read without a routes se
   const handler = createConfigTransport(ctx, {
     page: createConfigPage({ home: os.tmpdir(), packageRoot: root }),
     language: 'en',
+    ...OFFLINE_LATEST,
   })
   const response = await handler(post({ line: '/omd-config', sessionId: 'session-1' }))
   assert.equal(response.status, 200)
@@ -268,7 +274,7 @@ test('a write goes through the same validated splice and keeps the file comments
 test('a rejected value is the validator message, not a 500', async () => {
   const workspace = await tempWorkspace('{}\n')
   const ctx = fakeContext({ sessions: { get: () => ({ header: { cwd: workspace } }) } })
-  const handler = createConfigTransport(ctx, { page: createConfigPage({ home: os.tmpdir(), packageRoot: root }) })
+  const handler = createConfigTransport(ctx, { page: createConfigPage({ home: os.tmpdir(), packageRoot: root }), ...OFFLINE_LATEST })
   const response = await handler(post({ line: '/omd-config set {"delegation":{"maxDepth":-1}}', sessionId: 's' }))
   assert.equal(response.status, 400)
   const body = await response.json()

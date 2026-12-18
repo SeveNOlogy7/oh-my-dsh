@@ -145,6 +145,11 @@ test('both dictionaries carry the same keys, including the new field and provena
     'stepFallback',
     'chainTerminal',
     'chainWarnUnknownAlias',
+    'versionInstalled',
+    'upgradeButton',
+    'upgradeBusy',
+    'upgradeDone',
+    'upgradeFailed',
     'chainErrModelRequired',
     'modelErrAliasExists',
     'categoryAdd',
@@ -1197,4 +1202,72 @@ test('the four dead dictionary keys stay removed (D10 regression)', () => {
     assert.equal(typeof dictionary.en[key], 'string', `live key ${key} must stay`)
     assert.equal(typeof dictionary.zh[key], 'string', `live key ${key} must stay translated`)
   }
+})
+
+// Version line and the upgrade control
+
+test('the page shows the installed version and no upgrade control when current', async () => {
+  const harness = createHarness({
+    responses: [
+      { envelope: envelope({ package: { name: '@jhcai11/oh-my-dsh', version: '0.2.3', latest: null, updateAvailable: false } }) },
+    ],
+  })
+  const tree = await harness.mount({})
+  assert.ok(flatten(tree).some((text) => String(text).includes('version 0.2.3')), 'the version line renders')
+  assert.equal(buttonByText(tree, 'Upgrade to 0.2.4'), null, 'no upgrade button without a newer latest')
+  const badge = find(tree, (node) => node.props && node.props.className === 'omd-cfg-version')
+  assert.ok(badge, 'the version chip renders')
+  assert.equal(badge.props.className.includes('omd-cfg-version-update'), false, 'the chip stays unlit')
+})
+
+test('a newer latest lights the version green and offers the upgrade', async () => {
+  const harness = createHarness({
+    responses: [
+      { envelope: envelope({ package: { name: '@jhcai11/oh-my-dsh', version: '0.2.3', latest: '0.2.4', updateAvailable: true } }) },
+    ],
+  })
+  const tree = await harness.mount({})
+  const badge = find(tree, (node) => node.props && String(node.props.className).includes('omd-cfg-version-update'))
+  assert.ok(badge, 'the version chip lights up when an update is available')
+  const button = buttonByText(tree, 'Upgrade to 0.2.4')
+  assert.ok(button, 'the upgrade button names the target version')
+})
+
+test('clicking upgrade runs the transport line and reports the outcome', async () => {
+  const readEnvelope = () => envelope({ package: { name: '@jhcai11/oh-my-dsh', version: '0.2.3', latest: '0.2.4', updateAvailable: true } })
+  const harness = createHarness({
+    responses: [
+      { envelope: readEnvelope() },
+      { envelope: { ok: true, upgrade: { ok: true, upgradedTo: '0.2.4', restartNeeded: true } } },
+      { envelope: readEnvelope() },
+    ],
+  })
+  const tree = await harness.mount({})
+  buttonByText(tree, 'Upgrade to 0.2.4').props.onClick()
+  await harness.settle()
+  assert.deepEqual(harness.calls, ['/omd-config', '/omd-config upgrade', '/omd-config'])
+  const after = harness.render({})
+  assert.ok(flatten(after).some((text) => String(text).includes('Upgraded to 0.2.4')), 'the success message names the new version')
+  assert.ok(flatten(after).some((text) => String(text).includes('Restart DSH')), 'the restart hint is shown')
+})
+
+test('a refused upgrade (a linked install) reports the refusal, not a crash', async () => {
+  const readEnvelope = () => envelope({ package: { name: '@jhcai11/oh-my-dsh', version: '0.2.3', latest: '0.2.4', updateAvailable: true } })
+  const harness = createHarness({
+    responses: [
+      { envelope: readEnvelope() },
+      {
+        envelope: {
+          ok: false,
+          upgrade: { ok: false, kind: 'linked', message: 'the profile depends on @jhcai11/oh-my-dsh via "link:E:/Oh-My-DSH"' },
+        },
+      },
+    ],
+  })
+  const tree = await harness.mount({})
+  buttonByText(tree, 'Upgrade to 0.2.4').props.onClick()
+  await harness.settle()
+  const after = harness.render({})
+  assert.ok(flatten(after).some((text) => String(text).includes('Upgrade unavailable')), 'the refusal is surfaced')
+  assert.ok(flatten(after).some((text) => String(text).includes('link:E:/Oh-My-DSH')), 'the refusal message names the cause')
 })

@@ -86,6 +86,10 @@ function isStructuredPayload(value) {
 export function parseConfigInput(rawInput) {
   const input = String(rawInput ?? '').trim()
   if (input === '') return { kind: 'read' }
+  // `upgrade` is page-transport only: the settings page runs it against the
+  // installed package in the DSH profile, which the session command plane
+  // cannot reach (its cwd is a workspace, not the profile).
+  if (input === 'upgrade') return { kind: 'upgrade' }
   if (!/^set(?:\s|$)/.test(input)) return { kind: 'usage', message: CONFIG_USAGE }
   const body = input.slice(CONFIG_SET_PREFIX.length).trim()
   if (body === '') return { kind: 'usage', message: CONFIG_USAGE }

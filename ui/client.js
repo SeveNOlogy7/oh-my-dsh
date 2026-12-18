@@ -225,6 +225,14 @@ window.__ModuleLoader__.load({
       .omd-cfg { display: flex; flex-direction: column; gap: 16px; width: 100%; min-width: 0;
         color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; }
       .omd-cfg-title { font-size: 16px; line-height: 24px; font-weight: 600; }
+      .omd-cfg-titlebar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .omd-cfg-titlebar .omd-cfg-title { margin-right: auto; }
+      .omd-cfg-version { display: inline-flex; align-items: center; gap: 8px; font-size: 12px;
+        line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .omd-cfg-version-update { color: var(--dsw-alias-state-success-primary); font-weight: 600; }
+      .omd-cfg-version-dot { display: none; width: 8px; height: 8px; border-radius: 50%;
+        background: currentColor; flex: none; }
+      .omd-cfg-version-update .omd-cfg-version-dot { display: inline-block; }
       .omd-cfg-meta { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); word-break: break-word; }
       .omd-cfg-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 18px; }
       .omd-cfg-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px;
@@ -382,6 +390,11 @@ window.__ModuleLoader__.load({
         confirmNo: 'Keep editing',
         statusLoaded: 'Loaded from {file}',
         statusSaved: 'Saved {keys} to {file}',
+        versionInstalled: 'version {version}',
+        upgradeButton: 'Upgrade to {version}',
+        upgradeBusy: 'Upgrading oh-my-dsh…',
+        upgradeDone: 'Upgraded to {version}. Restart DSH to load it.',
+        upgradeFailed: 'Upgrade unavailable: {message}',
         noChanges: 'No changes to save.',
         saveBlocked: 'Fix the highlighted fields before saving.',
         creating: 'This file does not exist yet; saving creates it.',
@@ -649,6 +662,11 @@ window.__ModuleLoader__.load({
         confirmNo: '继续编辑',
         statusLoaded: '已从 {file} 加载',
         statusSaved: '已把 {keys} 保存到 {file}',
+        versionInstalled: '版本 {version}',
+        upgradeButton: '升级到 {version}',
+        upgradeBusy: '正在升级 oh-my-dsh…',
+        upgradeDone: '已升级到 {version}。重启 DSH 后生效。',
+        upgradeFailed: '暂无法升级：{message}',
         noChanges: '没有需要保存的更改。',
         saveBlocked: '请先修正高亮字段再保存。',
         creating: '该文件尚不存在；保存时会创建它。',
@@ -2813,6 +2831,7 @@ window.__ModuleLoader__.load({
         message: null,
         confirmReload: false,
         serverErrors: {},
+        upgrading: false,
         // The one open inline editor (a chain step, a catalog alias, or a new
         // category). It lives in the existing view state on purpose: the hook
         // order is fixed, and stale editor state is dropped with every reload.
@@ -2840,6 +2859,43 @@ window.__ModuleLoader__.load({
       const applyEnvelope = (envelope) => {
         const form = formFrom(envelope)
         return { envelope, form, initial: form, unstaged: [], serverErrors: {}, editor: null }
+      }
+
+      /**
+       * Run the transport's own upgrade line and report the outcome.
+       *
+       * Refusals (a git source checkout, a `link:` dev install) answer
+       * `ok: false` with a message the page shows as-is; a successful upgrade
+       * reloads the read so the version line reflects the new package.
+       */
+      const upgradeTo = async () => {
+        if (view.upgrading || view.busy) return
+        update({ upgrading: true, message: { kind: 'info', text: t('upgradeBusy') } })
+        let outcome
+        try {
+          outcome = await run(`/${CONFIG_COMMAND} upgrade`)
+        } catch (error) {
+          update({ upgrading: false, message: { kind: 'error', text: t('failed', { message: String(error && error.message ? error.message : error) }) } })
+          return
+        }
+        if (outcome && outcome.error) {
+          update({ upgrading: false, message: { kind: 'error', text: describeError(outcome.error) || t('protocolError') } })
+          return
+        }
+        const result = outcome && outcome.envelope ? outcome.envelope.upgrade : null
+        if (result && result.ok) {
+          // Reload first: `load` rewrites the message line (statusLoaded), so
+          // the upgrade's own result lands on top of it, not under it.
+          await load()
+          update({ upgrading: false, message: { kind: 'info', text: t('upgradeDone', { version: result.upgradedTo }) } })
+          return
+        }
+        const message = result && result.message ? result.message : t('protocolError')
+        const tail = result && result.output ? String(result.output).trim().split('\n').slice(-2).join(' · ') : ''
+        update({
+          upgrading: false,
+          message: { kind: 'error', text: t('upgradeFailed', { message: tail ? `${message} (${tail})` : message }) },
+        })
       }
 
       const load = async () => {
@@ -3753,7 +3809,30 @@ window.__ModuleLoader__.load({
         const layerList = layers.length > 0 ? layers : sources.map((file) => ({ file, keys: [] }))
 
         return shell([
-          h('div', { key: 'title', className: 'omd-cfg-title' }, t('title')),
+          h(
+            'div',
+            { key: 'titlebar', className: 'omd-cfg-titlebar' },
+            h('div', { key: 'title', className: 'omd-cfg-title' }, t('title')),
+            envelope && envelope.package
+              ? h(
+                  'div',
+                  {
+                    key: 'version',
+                    className: `omd-cfg-version${envelope.package.updateAvailable ? ' omd-cfg-version-update' : ''}`,
+                  },
+                  h('span', { key: 'dot', className: 'omd-cfg-version-dot' }),
+                  h('span', { key: 'text' }, t('versionInstalled', { version: envelope.package.version })),
+                  envelope.package.updateAvailable && envelope.package.latest
+                    ? configButton(
+                        view.upgrading ? t('upgradeBusy') : t('upgradeButton', { version: envelope.package.latest }),
+                        () => void upgradeTo(),
+                        'primary',
+                        view.upgrading || view.busy,
+                      )
+                    : null,
+                )
+              : null,
+          ),
           h('div', { key: 'meta', className: 'omd-cfg-meta' },
             h('div', null, `${t('workspace')}: ${envelope && envelope.workspace ? envelope.workspace : '—'}`),
             h('div', null, `${t('file')}: ${envelope && envelope.file ? envelope.file : '—'}`),
