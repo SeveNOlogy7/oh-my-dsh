@@ -31,7 +31,12 @@ const zeroSummary = (reason) => ({
 const withMappingLock = createMutex()
 
 function planKeyOf(plan) {
-  return path.basename(String(plan.source ?? 'plan'))
+  // Split on BOTH separators: a plan source recorded on one OS is keyed the
+  // same way when the mapping file is read on another, and `path.basename`
+  // alone keeps a whole Windows-style path on POSIX.
+  const source = String(plan.source ?? 'plan')
+  const parts = source.split(/[\\/]/)
+  return parts[parts.length - 1] || source
 }
 
 async function readMapping(file) {

@@ -14,6 +14,10 @@
   composition has no `llm` service so older pages still parse the envelope).
   The client merges those live routes into the provider/model comboboxes of the
   exact-route step editor and the catalog alias editor; free text still works.
+- **Team-mirror plan keys are separator-independent.** `planKeyOf` used
+  `path.basename`, so a Windows-style plan source kept its whole path as the
+  mapping key on POSIX (the CI verify job failed since v0.2.2). The key now
+  splits on both `/` and `\`, so a mapping file is read the same way on any OS.
 
 ## 0.2.2 — 2026-12-18
 
