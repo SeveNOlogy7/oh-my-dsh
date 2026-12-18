@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.3 — 2026-12-18
+
+### Fixed
+
+- **Editor suggestions now include the providers DSH is actually running.**
+  0.2.2 collected suggestions only from the configuration document itself, so a
+  workspace with no local routing (the common case) offered an empty dropdown.
+  The settings page's read endpoint now asks the Host's `llm` service
+  (`listProviders` plus per-provider `listModels`, one row per provider with its
+  advertised model ids, each provider failing independently) and attaches the
+  result to the read envelope as `routes` (cached for 60 s, omitted when the
+  composition has no `llm` service so older pages still parse the envelope).
+  The client merges those live routes into the provider/model comboboxes of the
+  exact-route step editor and the catalog alias editor; free text still works.
+
 ## 0.2.2 — 2026-12-18
 
 ### Added

@@ -92,6 +92,64 @@ function answer(status, body) {
 }
 
 /**
+ * The DSH Host's live provider routes, for the page's editor suggestions.
+ *
+ * The chain editors offer locally-known providers and models as dropdown
+ * options. The configuration document alone knows nothing about the providers
+ * DSH actually runs, so the read envelope carries this section gathered from
+ * the `llm` service: one row per registered provider route with its advertised
+ * model ids. A composition without the service, a provider that fails to
+ * answer, or an adapter that lists nothing simply contributes nothing — the
+ * envelope field is omitted entirely when the service is absent, so an older
+ * page still parses the envelope.
+ *
+ * The catalog can change (providers publish `llm/models-updated`), so the
+ * section is cached for a short window instead of queried on every mount.
+ */
+const ROUTES_CACHE_MS = 60000
+
+function providerRoutesOf(llm) {
+  const text = (value) => (typeof value === 'string' ? value : '')
+  return (async () => {
+    const providers = await llm.listProviders()
+    if (!Array.isArray(providers)) return []
+    const rows = []
+    for (const provider of providers) {
+      const id = text(provider?.id)
+      if (id === '') continue
+      let models = []
+      try {
+        const advertised = await llm.listModels(id)
+        if (Array.isArray(advertised)) {
+          models = advertised.map((entry) => text(entry?.id)).filter((model) => model !== '')
+        }
+      } catch {
+        models = []
+      }
+      rows.push({ id, displayName: text(provider?.displayName) || id, models })
+    }
+    return rows
+  })()
+}
+
+/** Cached live routes, or `null` when this composition has no `llm` service. */
+async function liveRoutes(ctx, cache) {
+  const llm = service(ctx, 'llm')
+  if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') return null
+  const now = Date.now()
+  if (cache.value !== null && now - cache.at < ROUTES_CACHE_MS) return cache.value
+  let rows = null
+  try {
+    rows = await providerRoutesOf(llm)
+  } catch {
+    return cache.value
+  }
+  cache.value = { providers: rows }
+  cache.at = now
+  return cache.value
+}
+
+/**
  * Build the route handler.
  * @param options.page - pre-built config page service (tests pass their own).
  * @param options.language - the plugin row's language, for the read-only section.
@@ -101,6 +159,7 @@ export function createConfigTransport(ctx, options = {}) {
   const page = options.page ?? createConfigPage()
   const language = typeof options.language === 'string' ? options.language : 'en'
   const log = typeof options.log === 'function' ? options.log : () => {}
+  const routesCache = { at: 0, value: null }
 
   return async function handleConfigRequest(request) {
     let body
@@ -133,6 +192,13 @@ export function createConfigTransport(ctx, options = {}) {
           : await page.set({ workspace, agentId: null, language, patch: parsed.patch, unset: parsed.unset })
       if (result.ok === false) {
         return answer(400, { error: { kind: 'command', message: result.error.message } })
+      }
+      if (parsed.kind === 'read') {
+        // The page's own read: attach the Host's live provider routes so the
+        // editor suggestions cover what DSH actually runs. A write answer does
+        // not carry them — the page keeps the routes it read on mount.
+        const routes = await liveRoutes(ctx, routesCache)
+        if (routes !== null) result.routes = routes
       }
       // The page service already answers with its own protocol number and `ok`,
       // so the page parses one envelope shape whether it came from this route or

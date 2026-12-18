@@ -142,6 +142,52 @@ test('a read answers the envelope the /omd-config command answers with', async (
   )
 })
 
+test('a read carries the Host live provider routes for the editor suggestions', async () => {
+  const workspace = await tempWorkspace('{}\n')
+  const ctx = fakeContext({
+    workingDirectory: { defaultDirectory: workspace },
+    llm: {
+      async listProviders() {
+        return [
+          { id: 'deepseek', displayName: 'DeepSeek' },
+          { id: 'openrouter', displayName: 'OpenRouter' },
+        ]
+      },
+      async listModels(provider) {
+        if (provider === 'deepseek') return [{ id: 'deepseek-chat' }, { id: 'deepseek-reasoner' }]
+        if (provider === 'openrouter') throw new Error('provider offline')
+        return []
+      },
+    },
+  })
+  const handler = createConfigTransport(ctx, {
+    page: createConfigPage({ home: os.tmpdir(), packageRoot: root }),
+    language: 'en',
+  })
+  const response = await handler(post({ line: '/omd-config', sessionId: 'session-1' }))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.deepEqual(body.routes, {
+    providers: [
+      { id: 'deepseek', displayName: 'DeepSeek', models: ['deepseek-chat', 'deepseek-reasoner'] },
+      { id: 'openrouter', displayName: 'OpenRouter', models: [] },
+    ],
+  })
+})
+
+test('a composition without the llm service answers the read without a routes section', async () => {
+  const workspace = await tempWorkspace('{}\n')
+  const ctx = fakeContext({ workingDirectory: { defaultDirectory: workspace } })
+  const handler = createConfigTransport(ctx, {
+    page: createConfigPage({ home: os.tmpdir(), packageRoot: root }),
+    language: 'en',
+  })
+  const response = await handler(post({ line: '/omd-config', sessionId: 'session-1' }))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal('routes' in body, false, 'the field is omitted so an older page still parses the envelope')
+})
+
 test('a structured set reaches the store end-to-end through the registered route', async () => {
   const workspace = await tempWorkspace(
     '{\n  // keep this comment\n  "delegation": {\n    "maxConcurrent": 5,\n    "maxDepth": 1,\n  },\n}\n',

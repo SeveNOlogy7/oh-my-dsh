@@ -1670,9 +1670,11 @@ window.__ModuleLoader__.load({
      *
      * Sources: the resolved catalog (inherited entries plus this file's edits),
      * every agents/categories entry of the document and the effective config
-     * (chains and legacy single routes), and the model presets' own documents.
+     * (chains and legacy single routes), the model presets' own documents, and
+     * — when the Host's read envelope carries them — the provider routes DSH
+     * is actually running right now.
      */
-    function knownRoutesOf(document, config) {
+    function knownRoutesOf(document, config, liveRoutes) {
       const providers = new Set()
       const models = new Set()
       const addRoute = (provider, model) => {
@@ -1712,7 +1714,29 @@ window.__ModuleLoader__.load({
           }
         }
       }
+      // The Host's live routes: what DSH is actually running, when the envelope
+      // carried them. A provider row contributes its id and its advertised
+      // models; an empty or missing section contributes nothing.
+      const live = isPlainObject(liveRoutes) && Array.isArray(liveRoutes.providers) ? liveRoutes.providers : []
+      for (const row of live) {
+        if (!isPlainObject(row)) continue
+        const provider = textOf(row.id)
+        if (provider !== '') providers.add(provider)
+        if (Array.isArray(row.models)) {
+          for (const model of row.models) {
+            const modelText = textOf(model)
+            if (modelText !== '') models.add(modelText)
+          }
+        }
+      }
       return { providers: Array.from(providers).sort(), models: Array.from(models).sort() }
+    }
+
+    /** The Host's live provider routes from a read envelope, or `null`. */
+    function envelopeRoutesOf(envelope) {
+      const routes = envelope && isPlainObject(envelope.routes) ? envelope.routes : null
+      if (routes === null || !Array.isArray(routes.providers)) return null
+      return routes
     }
 
     /** The agents or categories table of one config/document object. */
@@ -3424,7 +3448,7 @@ window.__ModuleLoader__.load({
         const boardHandlers = {
           busy: boardBusy,
           catalog: boardDocument === null ? {} : catalogOf(boardDocument, boardConfigValue),
-          known: knownRoutesOf(boardDocument, boardConfigValue),
+          known: knownRoutesOf(boardDocument, boardConfigValue, envelopeRoutesOf(envelope)),
           onField: (field, value) => updateEditor({ [field]: value, error: null }),
           onSave: dispatchEditorSave,
           onCancel: closeEditor,

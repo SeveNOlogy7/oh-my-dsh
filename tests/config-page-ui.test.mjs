@@ -753,6 +753,42 @@ test('the model alias editor offers the same locally-known suggestions', async (
   ])
 })
 
+test('the editor suggestions include the Host live provider routes from the envelope', async () => {
+  // No local routing at all: every suggestion below comes from the Host's
+  // `routes` section, which is what the DSH composition is actually running.
+  const harness = createHarness({
+    responses: [
+      {
+        envelope: envelope({
+          fileConfig: { agents: {}, categories: {}, models: { catalog: {} } },
+          config: { agents: {}, categories: {}, models: { catalog: {} } },
+          routes: {
+            providers: [
+              { id: 'deepseek', displayName: 'DeepSeek', models: ['deepseek-chat', 'deepseek-reasoner'] },
+              { id: 'openrouter', displayName: 'OpenRouter', models: ['meta-llama/3.3-70b'] },
+            ],
+          },
+        }),
+      },
+    ],
+  })
+  let tree = await harness.mount()
+
+  buttonIn(cardOf(tree, 'agent:hephaestus'), 'Add chain').props.onClick()
+  tree = harness.render()
+  byId(tree, 'omd-chain-editor-mode').props.onChange({ target: { value: 'route' } })
+  tree = harness.render()
+
+  const datalistOf = (tree, id) => find(tree, (node) => node.type === 'datalist' && node.props.id === id)
+  const datalistOptions = (node) => findAll(node, (child) => child.type === 'option').map((option) => option.props.value)
+  assert.deepEqual(datalistOptions(datalistOf(tree, 'omd-chain-editor-provider-datalist')), ['deepseek', 'openrouter'])
+  assert.deepEqual(datalistOptions(datalistOf(tree, 'omd-chain-editor-model-datalist')), [
+    'deepseek-chat',
+    'deepseek-reasoner',
+    'meta-llama/3.3-70b',
+  ])
+})
+
 test('editing a catalog alias updates models.catalog, and only models is saved', async () => {
   const harness = createHarness({ responses: [{ envelope: editableChainEnvelope() }, { envelope: editableChainEnvelope() }] })
   let tree = await harness.mount()
