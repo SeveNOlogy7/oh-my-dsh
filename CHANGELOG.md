@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.5 — 2026-12-19
+
+### Fixed
+
+- **Tools no longer carry the illegal schema `"required": true` inside a
+  property, which made strict-validating models reject the whole request.**
+  `omd_background_cancel` and `omd_background_output` declared
+  `task_id: { type: 'string', required: true }` — `required` as a boolean
+  inside a property is not valid JSON Schema. GLM-5.3 tolerated it, but
+  GLM-5.3-Flash and GLM-5.4 validate strictly and answered 400 code 1210
+  ("API 调用参数有误") for every request, so those models were unusable in
+  DSH with OMD loaded. The redundant markers are removed; the real
+  `required: ['task_id']` arrays already carry the constraint. Verified by
+  replaying the captured full request: both strict models return 200 after
+  the cleanup.
+
 ## 0.2.4 — 2026-12-18
 
 ### Added

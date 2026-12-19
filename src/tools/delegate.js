@@ -322,7 +322,7 @@ export function createDelegateTools(runtime) {
       {
         type: 'object',
         properties: {
-          task_id: { type: 'string', required: true, description: 'Background task id.' },
+          task_id: { type: 'string', description: 'Background task id.' },
           block: { type: 'boolean', description: 'Wait for settlement.' },
           timeout_ms: { type: 'integer', description: 'Wait bound in milliseconds.' },
         },
@@ -351,7 +351,7 @@ export function createDelegateTools(runtime) {
       t('tool.omd_background_cancel.description', 'Cancel a queued or running background delegation.'),
       {
         type: 'object',
-        properties: { task_id: { type: 'string', required: true }, reason: { type: 'string' } },
+        properties: { task_id: { type: 'string' }, reason: { type: 'string' } },
         required: ['task_id'],
         additionalProperties: false,
       },
